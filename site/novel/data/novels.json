@@ -1,0 +1,28 @@
+[
+    {
+        "slug": "星海拾遗",
+        "title": "星海拾遗",
+        "author": "林间",
+        "category": "科幻",
+        "desc": "在第七次跃迁之后，导航员发现星图上多出了一颗不该存在的星。那里没有光，却有人在唱歌。",
+        "date": "2026-09-12",
+        "status": "ongoing",
+        "cover": "cover.jpg",
+        "password_hash": "$2y$10$y5RJLHA9JSYCE2sCU\/eebOxn49puMLn7ng9iWXY6mjKBQ.KJppkYW",
+        "created": "2026-11-29 14:56:07",
+        "updated": "2026-11-29 14:56:07"
+    },
+    {
+        "slug": "长夜将明",
+        "title": "长夜将明",
+        "author": "沈砚",
+        "category": "悬疑",
+        "desc": "小城的最后一盏路灯坏掉之后，接二连三的失踪案开始被重新翻开。有人记得那晚的雨，有人记得那盏灯。",
+        "date": "2026-11-02",
+        "status": "ongoing",
+        "cover": "cover.jpg",
+        "password_hash": "$2y$10$q\/bJ3lGe3t.xYZePI\/\/es.Unpy1T78DGtxwSd.\/S7Za8KVFboFykS",
+        "created": "2026-11-29 14:57:05",
+        "updated": "2026-11-29 14:57:15"
+    }
+]

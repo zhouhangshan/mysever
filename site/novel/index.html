@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f4ff">
+<title>起源小说网 · 与故事重逢</title>
+<meta name="description" content="起源小说网 · 把喜欢的故事，安放在星海里">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="">
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-mark">起</span>
+      <span class="brand-text">
+        <strong>起源小说网</strong>
+        <small>ORIGIN NOVELS</small>
+      </span>
+    </a>
+    <nav class="header-nav">
+      <a class="nav-link" href="index.html#library">书库</a>
+      <a class="nav-link" href="about.html">关于</a>
+      <a class="btn btn-ghost btn-sm" href="https://zhouhangshan.github.io" target="_blank" rel="noopener">
+        <span class="btn-arrow">↩</span> 返回主站
+      </a>
+    </nav>
+  </div>
+</header>
+<main class="page-home">
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <span class="eyebrow"><i class="spark"></i> ORIGIN NOVELS · SINCE 2026</span>
+        <h1 class="hero-title">把喜欢的故事<br><span class="grad-text">安放在星海里</span></h1>
+        <p class="hero-sub">把喜欢的故事，安放在星海里。这里收藏原创长篇与短章，<br>每一本都有独立密码，安静地等你翻开。</p>
+        <div class="hero-stats">
+          <div class="stat"><span class="stat-num">2</span><span class="stat-label">本小说</span></div>
+          <div class="stat-sep"></div>
+          <div class="stat"><span class="stat-num">5</span><span class="stat-label">个章节</span></div>
+          <div class="stat-sep"></div>
+          <div class="stat"><span class="stat-num">2</span><span class="stat-label">个分类</span></div>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orb orb-a"></div>
+        <div class="orb orb-b"></div>
+        <div class="floating-book">
+          <div class="fb-page"></div>
+          <div class="fb-page fb-page-2"></div>
+          <div class="fb-spine"></div>
+          <div class="fb-star">✦</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="library wrap" id="library">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">全部书库</h2>
+        <p class="section-sub">按分类筛选，或直接搜索书名与作者</p>
+      </div>
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input id="novelSearch" type="search" placeholder="搜索书名 / 作者 / 分类…" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="chip-row" id="categoryChips"><button class="chip is-active" type="button" data-cat="*">全部<span class="chip-count">2</span></button><button class="chip" type="button" data-cat="悬疑">悬疑<span class="chip-count">1</span></button><button class="chip" type="button" data-cat="科幻">科幻<span class="chip-count">1</span></button></div>
+
+    <div class="novel-grid" id="novelGrid">
+      <article class="novel-card" data-title="长夜将明" data-author="沈砚" data-cat="悬疑">
+      <a class="novel-cover" href="novels/%E9%95%BF%E5%A4%9C%E5%B0%86%E6%98%8E/html/index.html">
+        <img src="novels/%E9%95%BF%E5%A4%9C%E5%B0%86%E6%98%8E/cover.jpg" alt="长夜将明 封面" loading="lazy">
+        <span class="status-pill is-ongoing">连载中</span>
+      </a>
+      <div class="novel-body">
+        <h3 class="novel-title"><a href="novels/%E9%95%BF%E5%A4%9C%E5%B0%86%E6%98%8E/html/index.html">长夜将明</a></h3>
+        <p class="novel-author">沈砚</p>
+        <div class="novel-meta">
+          <span class="tag">悬疑</span>
+          <span class="mono">1 章</span>
+        </div>
+      </div>
+    </article><article class="novel-card" data-title="星海拾遗" data-author="林间" data-cat="科幻">
+      <a class="novel-cover" href="novels/%E6%98%9F%E6%B5%B7%E6%8B%BE%E9%81%97/html/index.html">
+        <img src="novels/%E6%98%9F%E6%B5%B7%E6%8B%BE%E9%81%97/cover.jpg" alt="星海拾遗 封面" loading="lazy">
+        <span class="status-pill is-ongoing">连载中</span>
+      </a>
+      <div class="novel-body">
+        <h3 class="novel-title"><a href="novels/%E6%98%9F%E6%B5%B7%E6%8B%BE%E9%81%97/html/index.html">星海拾遗</a></h3>
+        <p class="novel-author">林间</p>
+        <div class="novel-meta">
+          <span class="tag">科幻</span>
+          <span class="mono">4 章</span>
+        </div>
+      </div>
+    </article>
+    </div>
+
+    <p class="no-result" id="noResult" hidden>没有找到匹配的小说，换个关键词试试～</p>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-left">
+      <span class="footer-dot"></span>
+      <span>© 2026 起源小说网 · 站长 @HansonZou</span>
+    </div>
+    <div class="footer-links">
+      <a href="index.html">首页</a>
+      <a href="about.html">关于</a>
+      <a href="admin/index.php">管理后台</a>
+      <a href="https://zhouhangshan.github.io" target="_blank" rel="noopener">主站</a>
+    </div>
+  </div>
+</footer>
+<script src="assets/js/site.js" defer></script>
+</body>
+</html>
