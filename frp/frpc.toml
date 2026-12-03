@@ -21,3 +21,14 @@ customDomains = ["hzou.fucku.top"]
 [proxies.transport]
 useEncryption = false
 useCompression = false
+
+[[proxies]]
+name = "hzou-8000"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 8000
+customDomains = ["hzou8000.fucku.top"]
+
+[proxies.transport]
+useEncryption = false
+useCompression = false
