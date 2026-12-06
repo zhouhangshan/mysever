@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>神农大战绿豆 · 福中水稻防卫战</title>
+<meta name="description" content="一款由《屎记》校园抽象喜剧改编的卡通塔防网页游戏：种水稻，打绿豆，守护烤鸡。">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text y='50' font-size='50'>🌾</text></svg>">
+</head>
+<body>
+<div id="app">
+
+  <!-- 标题页 -->
+  <section id="screen-title" class="screen active">
+    <canvas id="title-canvas" class="no-select"></canvas>
+    <div class="title-shade"></div>
+    <div class="title-ui">
+      <div class="logo-wrap">
+        <div class="logo-kicker">福 中 水 稻 防 卫 战</div>
+        <div class="logo">神农大战<br><span class="hl">绿豆</span></div>
+        <div class="logo-sub">🌾 种水稻 · 收烤鸡 · 守住福中 🟢</div>
+      </div>
+      <div class="menu-grid">
+        <button class="menu-btn g1" data-action="story">
+          <span class="emoji">🌾</span>
+          <span class="txt"><span class="t">剧情模式</span><span class="s">12 关 · 全部解锁 · 可跳剧情</span></span>
+        </button>
+        <button class="menu-btn g2" data-action="endless">
+          <span class="emoji">🍗</span>
+          <span class="txt"><span class="t">无尽模式</span><span class="s">选 5 株水稻，能撑多少分</span></span>
+        </button>
+        <button class="menu-btn g3 coming" data-action="duel">
+          <span class="emoji">⚔️</span>
+          <span class="txt"><span class="t">对掏模式</span><span class="s">2P / 联机 · 已预留接口</span></span>
+        </button>
+        <button class="menu-btn g4" data-action="record">
+          <span class="emoji">🏆</span>
+          <span class="txt"><span class="t">最强神农</span><span class="s">本地服务器排行榜</span></span>
+        </button>
+        <button class="menu-btn g5" data-action="books">
+          <span class="emoji">📚</span>
+          <span class="txt"><span class="t">书架</span><span class="s">《屎记》四部原文片段</span></span>
+        </button>
+        <button class="menu-btn g6" data-action="help">
+          <span class="emoji">🎮</span>
+          <span class="txt"><span class="t">玩法说明</span><span class="s">30 秒学会种田打豆</span></span>
+        </button>
+      </div>
+      <div class="title-foot">
+        <span>改编自《屎记》系列</span><span>·</span><span>所有素材矢量绘制 / 现场合成音效</span><span>·</span><span id="title-version">v1.0.0</span>
+        <button class="btn small" id="sound-toggle" style="padding:2px 9px;font-size:11px;border-width:2px;box-shadow:0 2px 0 var(--ink)">🔊 音效开</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 剧情 -->
+  <section id="screen-story" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>剧情模式</b><span>福中水稻防卫战 · 第一季 · 12 关全部解锁</span></div>
+      <button class="btn small blue" data-action="record">🏆 最强神农</button>
+      <button class="btn small green" data-action="books">📚 书架</button>
+    </div>
+    <div class="story-scroll" id="story-content"></div>
+  </section>
+
+  <!-- 无尽 -->
+  <section id="screen-endless" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>无尽模式</b><span>选至多 5 株水稻 · 分数每 5000，绿豆血量与伤害 +20%</span></div>
+    </div>
+    <div class="endless-layout">
+      <div class="section-card">
+        <h2>选择出战水稻 <span class="tag" id="picked-count">0 / 5</span></h2>
+        <p class="sub">点卡片选择 / 取消。烤鸡在开局为 200，击败绿豆也会掉烤鸡。</p>
+        <div class="pick-grid" id="pick-grid"></div>
+        <div class="selection-info">
+          <b style="font-size:12px">出战队列：</b>
+          <div class="selection-slots" id="selection-slots"></div>
+          <button class="btn primary" id="start-endless" disabled>开始无尽 →</button>
+        </div>
+      </div>
+      <div class="side-stack">
+        <div class="section-card">
+          <h2>规则</h2>
+          <ul class="rule-list">
+            <li>分数来自击杀，<b>越强的绿豆分越高</b>，同时掉落更多烤鸡。</li>
+            <li>总分每达到 <b>5000</b>，绿豆血量与伤害各 <b>+20%</b>，无限叠。</li>
+            <li>每 20 秒一波，第 <b>10 / 20 / 30…</b> 波有固定小剧情。</li>
+            <li>每放一株水稻，有 <b>0.05%</b> 概率招来彩蛋 BOSS。</li>
+          </ul>
+        </div>
+        <div class="section-card">
+          <h2>最强神农</h2>
+          <div class="leaderboard" id="endless-record"><div class="empty-tip">正在读取 record.txt…</div></div>
+          <button class="btn small" style="margin-top:10px" data-action="record">查看完整榜单</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 排行榜 -->
+  <section id="screen-record" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>最强神农</b><span>record.txt · 本地服务器持久化 · 没有服务器时用浏览器存档</span></div>
+      <button class="btn small" data-action="endless">去无尽模式 →</button>
+    </div>
+    <div class="record-wrap" id="record-content"></div>
+  </section>
+
+  <!-- 书架 -->
+  <section id="screen-books" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>书架</b><span>《屎记》四部 · 原文片段 · 阅读模式</span></div>
+    </div>
+    <div class="books-wrap" id="books-content"></div>
+  </section>
+
+  <!-- 对掏占位 -->
+  <section id="screen-duel" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>对掏模式</b><span>预留 UI / 接口 · 等待试玩反馈后开发</span></div>
+    </div>
+    <div class="duel-wrap">
+      <div class="duel-hero">
+        <div>
+          <h2>对掏模式 · 施工中</h2>
+          <p>按你的要求，先把剧情与无尽做扎实。对掏的界面、输入、数值接口都已预留，具体设计写在 <b>notice.md</b>。<br>试玩剧情与无尽后告诉我，我再做 2P / 联机。</p>
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
+            <button class="btn small" data-action="duel-doc">查看 notice.md 摘要</button>
+          </div>
+        </div>
+        <div style="font-size:64px;text-align:center">⚔️</div>
+      </div>
+      <div class="duel-modes">
+        <div class="duel-mode"><span class="stamp">待开发</span><h3>2P 同屏</h3><p>屏幕一分为二：左绿豆右神农。W/S 换道，A/D 选绿豆；1~9 选水稻，方向键放置。鼠标双方都能用。</p></div>
+        <div class="duel-mode"><span class="stamp">待开发</span><h3>局域网联机</h3><p>Node 服务器加 WebSocket 房间，同 WiFi 可连。需要试玩通过后再做。</p></div>
+        <div class="duel-mode"><span class="stamp">待开发</span><h3>服务器联机</h3><p>房间码 + 服务器转发；先做 2P 同屏验证数值，再抽网络层。</p></div>
+        <div class="duel-mode"><span class="stamp">待开发</span><h3>P2P 联机</h3><p>WebRTC 数据通道；受 NAT 影响，作为联机备选。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 帮助 -->
+  <section id="screen-help" class="screen paper-bg">
+    <div class="navbar">
+      <button class="btn small" data-action="home">← 返回</button>
+      <div class="nav-title"><b>玩法说明</b><span>30 秒学会种田打豆</span></div>
+    </div>
+    <div class="help-wrap">
+      <div class="help-grid">
+        <div class="help-card"><h3>🌾 种水稻</h3><p>点上方种子卡，再点田里空格。水稻消耗“烤鸡”，每张卡有冷却。水稻会挡住并攻击绿豆。</p></div>
+        <div class="help-card"><h3>🍗 收烤鸡</h3><p>天上会掉烤鸡，点一下收进账。稻花香、双穗稻花也会定期产烤鸡。烤鸡不够就只能干瞪眼。</p></div>
+        <div class="help-card"><h3>🟢 打绿豆</h3><p>绿豆从右边来，一路啃水稻。被啃完的格子可以补种。撑杆豆会跳过第一株，盾牌豆免疫正面米粒。</p></div>
+        <div class="help-card"><h3>🚜 收割机</h3><p>每条道最后有一台水稻收割机。绿豆冲到最左边会触发，但它只能用一次。</p></div>
+        <div class="help-card"><h3>⏸ 暂停 / 加速</h3><p>右上角暂停；<span class="kbd">Esc</span> 也可暂停。<span class="kbd">空格</span> 暂停/继续，<span class="kbd">1</span>-<span class="kbd">8</span> 选卡，<span class="kbd">S</span> 铲子。</p></div>
+        <div class="help-card"><h3>🎁 彩蛋 BOSS</h3><p>每放一株水稻有 0.05% 概率出现绿豆博士或 DJ 绿豆。它们没有伤害；DJ 会让全场水稻攻速 -30%。打赢有 1000 烤鸡。</p></div>
+        <div class="help-card"><h3>🏆 无尽模式</h3><p>选 5 株水稻，分数每 5000 绿豆强化 20%。破纪录后可以留下昵称，写进 record.txt。</p></div>
+        <div class="help-card"><h3>📚 书架</h3><p>剧情改编自《屎记》四部。书架里有原文片段；游戏里的人物和梗都能在小说里找到出处。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 游戏 -->
+  <section id="screen-game" class="screen">
+    <div class="stage-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div class="hud">
+        <div class="hud-top">
+          <div class="sun-sign">
+            <div class="sun-icon">🍗</div>
+            <div><div class="sun-val" id="sun-val">150</div><div class="sun-label">烤 鸡</div></div>
+          </div>
+          <div class="seed-row" id="seed-row"></div>
+          <div class="hud-right">
+            <div class="level-chip" id="level-chip">第 1 关</div>
+            <div class="progress-wrap">
+              <div class="progress-info"><span id="progress-left">第 1 波</span><span id="progress-right">0%</span></div>
+              <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div><div id="progress-flags"></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="boss-bar" id="boss-bar">
+          <div class="bn"><span id="boss-name">BOSS</span><span id="boss-hp-text">100%</span></div>
+          <div class="boss-hp"><div id="boss-hp-fill"></div></div>
+        </div>
+        <div class="game-actions">
+          <button class="round-btn shovel" id="btn-shovel" title="铲子 (S)">铲</button>
+          <button class="round-btn" id="btn-speed" title="加速">1×</button>
+          <button class="round-btn" id="btn-pause" title="暂停 (Esc)">⏸</button>
+        </div>
+        <div class="game-toast" id="game-toast"></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- 对话 -->
+<div class="dialog-overlay" id="dialog-overlay">
+  <div class="dialog-box">
+    <div class="dialog-portrait" id="dialog-portrait"><canvas id="dialog-portrait-canvas" width="264" height="264"></canvas></div>
+    <div class="dialog-main">
+      <div class="dialog-name" id="dialog-name">神农</div>
+      <div class="dialog-text" id="dialog-text"></div>
+      <div class="dialog-controls">
+        <span class="dialog-hint">点击对话框继续 · 可跳过</span>
+        <button class="btn small" id="dialog-auto">自动</button>
+        <button class="btn small" id="dialog-skip">跳过剧情 ⏭</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="dialog-title-card hidden" id="dialog-title-card"></div>
+
+<!-- 模态框 -->
+<div class="modal-mask" id="modal-mask">
+  <div class="modal" id="modal"></div>
+</div>
+
+<!-- 加载 -->
+<div class="loading-mask" id="loading-mask">
+  <div class="loader"><div class="rice">🌾</div><div id="loading-text">正在烧水…</div></div>
+</div>
+
+<div class="toast-layer" id="toast-layer"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
