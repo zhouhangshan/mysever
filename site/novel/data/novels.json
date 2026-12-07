@@ -11,5 +11,18 @@
         "password_hash": "$2y$10$jx6srRjykZk7Jq9snHTKPOddK8tuNWZ6YR4uYUkPcvfnvWrY6\/2o6",
         "created": "2026-11-29 14:56:07",
         "updated": "2026-12-02 14:25:57"
+    },
+    {
+        "slug": "屎记列传第一季",
+        "title": "屎记列传第一季",
+        "author": "封蓝",
+        "category": "爆笑",
+        "desc": "福水中学肆泠肆的奇妙冒险......",
+        "date": "2026-09-01",
+        "status": "ongoing",
+        "cover": "",
+        "password_hash": "$2y$10$QNnDjrcPfFN0\/HkHdclHWes7ZbZ8E8z9fVHjrVhVYj7qSGIqx5eHm",
+        "created": "2026-12-07 22:42:01",
+        "updated": "2026-12-07 22:43:07"
     }
 ]
