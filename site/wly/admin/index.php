@@ -116,6 +116,8 @@ textarea#editor{width:100%;height:52vh;padding:10px;border:1px solid var(--line)
     <button class="btn-p" id="btnUpPick" type="button">上传文件</button>
     <button class="btn-g" id="btnMkdir" type="button">新建文件夹</button>
     <button class="btn-g" id="btnNewFile" type="button">新建文件</button>
+    <button class="btn-g" id="btnMove" type="button">移动</button>
+    <button class="btn-g" id="btnZip" type="button">压缩为 ZIP</button>
     <button class="btn-g" id="btnRefresh" type="button">刷新</button>
     <input type="file" id="fileInput" multiple hidden>
     <span class="tip" id="limitTip"></span>
@@ -153,6 +155,48 @@ textarea#editor{width:100%;height:52vh;padding:10px;border:1px solid var(--line)
   </div>
 </div>
 
+<!-- 移动 -->
+<div class="mask" id="mMove">
+  <div class="modal sm">
+    <div class="hd"><span>移动到…</span><button class="x" data-close="mMove" type="button">×</button></div>
+    <div class="bd">
+      <p id="moveInfo"></p>
+      <label for="moveDst">目标目录（相对 wly 根目录）</label>
+      <input type="text" id="moveDst" maxlength="400" placeholder="例如：subdir 或留空为根目录">
+      <div class="tip">输入相对路径，如 <code>folder/sub</code>；留空表示移动到 wly 根目录</div>
+    </div>
+    <div class="ft"><button class="btn-g" data-close="mMove" type="button">取消</button><button class="btn-p" id="btnMoveOk" type="button">移动</button></div>
+  </div>
+</div>
+
+<!-- 解压 -->
+<div class="mask" id="mExtract">
+  <div class="modal sm">
+    <div class="hd"><span>解压</span><button class="x" data-close="mExtract" type="button">×</button></div>
+    <div class="bd">
+      <p id="extractInfo"></p>
+      <label for="extractDst">解压到（相对 wly 根目录，留空为当前目录）</label>
+      <input type="text" id="extractDst" maxlength="400" placeholder="例如：extracted_folder 或留空">
+      <div class="tip">支持 .zip、.tar.gz、.tgz、.tar 格式</div>
+    </div>
+    <div class="ft"><button class="btn-g" data-close="mExtract" type="button">取消</button><button class="btn-p" id="btnExtractOk" type="button">解压</button></div>
+  </div>
+</div>
+
+<!-- 压缩为 ZIP -->
+<div class="mask" id="mZip">
+  <div class="modal sm">
+    <div class="hd"><span>压缩为 ZIP</span><button class="x" data-close="mZip" type="button">×</button></div>
+    <div class="bd">
+      <p id="zipInfo"></p>
+      <label for="zipName">压缩包名称（含 .zip 后缀）</label>
+      <input type="text" id="zipName" maxlength="200" placeholder="例如：backup.zip">
+      <div class="tip">将在当前目录创建压缩包；文件夹会递归包含</div>
+    </div>
+    <div class="ft"><button class="btn-g" data-close="mZip" type="button">取消</button><button class="btn-p" id="btnZipOk" type="button">创建</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -163,6 +207,7 @@ var csrf = '';
 var curPath = '';
 var state = {locked:false, size:0, maxUpload:2097152, maxUploadText:'2 MB'};
 var editing = null;
+var selectedPaths = [];
 var chain = Promise.resolve();
 
 function $(id){ return document.getElementById(id); }
@@ -253,12 +298,14 @@ function applyState(s){
   $('statSize').className = 'stat' + (state.locked ? ' warn' : '');
   var b = $('banners');
   b.innerHTML = state.locked
-    ? '<div class="banner danger">容量已达 ' + fmt(state.size) + '，超过 50 MB 上限：<strong>上传与新建功能已关闭</strong>，可删除文件后恢复。</div>'
+    ? '<div class="banner danger">容量已达 ' + fmt(state.size) + '，超过 50 MB 上限：<strong>上传、新建、移动、压缩功能已关闭</strong>，可删除文件后恢复。</div>'
     : '';
   $('btnUpPick').disabled = state.locked;
   $('btnMkdir').disabled = state.locked;
   $('btnNewFile').disabled = state.locked;
-  $('limitTip').textContent = '单文件上限 ' + state.maxUploadText + (state.locked ? '' : '；上传/新建已启用');
+  $('btnMove').disabled = state.locked || !selectedPaths.length;
+  $('btnZip').disabled = state.locked || !selectedPaths.length;
+  $('limitTip').textContent = '单文件上限 ' + state.maxUploadText + (state.locked ? '' : '；上传/新建/移动/压缩已启用');
 }
 
 function refreshState(){
@@ -276,6 +323,7 @@ function refreshState(){
 /* ---------- 列表 ---------- */
 function loadList(path){
   curPath = path;
+  selectedPaths = []; // 切换目录时清空选择
   $('listWrap').innerHTML = '<div class="empty">加载中…</div>';
   return post('list', {path: path}).then(function(j){
     if (!j.ok) { throw new Error(j.msg || '加载失败'); }
@@ -298,9 +346,10 @@ function renderCrumbs(crumbs){
 function renderList(items){
   if (!items.length){
     $('listWrap').innerHTML = '<div class="empty">此目录为空，可上传文件或新建文件夹</div>';
+    updateSelectionUI();
     return;
   }
-  var h = '<table><thead><tr><th style="width:46%">名称</th><th style="width:13%">大小</th><th style="width:18%">修改时间</th><th style="width:10%">权限</th><th style="width:13%"></th></tr></thead><tbody>';
+  var h = '<table><thead><tr><th style="width:40px"><input type="checkbox" id="chkAll" onchange="toggleAll(this)"></th><th style="width:46%">名称</th><th style="width:13%">大小</th><th style="width:18%">修改时间</th><th style="width:10%">权限</th><th style="width:13%"></th></tr></thead><tbody>';
   items.forEach(function(it){
     var isDir = it.type === 'dir';
     var icon = isDir ? '<span class="ico dir">▣</span>' : '<span class="ico file">▤</span>';
@@ -309,19 +358,46 @@ function renderList(items){
     var ops = isDir
       ? '<span class="tag">文件夹</span>'
       : '<button class="btn-g" data-dl="' + esc(it.path) + '" type="button">下载</button><button class="btn-g" data-edit="' + esc(it.path) + '" type="button">编辑</button>';
+    // 解压按钮：仅对压缩包文件显示
+    if (!isDir && (it.ext === 'zip' || it.ext === 'gz' || it.ext === 'tgz' || it.ext === 'tar' || it.name.endsWith('.tar.gz'))) {
+      ops += '<button class="btn-g" data-extract="' + esc(it.path) + '" type="button">解压</button>';
+    }
     ops += '<button class="btn-g" data-ren="' + esc(it.path) + '" data-name="' + esc(it.name) + '" type="button">重命名</button>';
     ops += '<button class="btn-d" data-del="' + esc(it.path) + '" data-name="' + esc(it.name) + '" type="button">删除</button>';
-    h += '<tr><td class="nm">' + icon + linkOpen + '</td><td>' + (isDir ? '—' : fmt(it.size)) + '</td>'
+    var checked = selectedPaths.includes(it.path) ? ' checked' : '';
+    h += '<tr data-path="' + esc(it.path) + '"><td><input type="checkbox" class="row-chk" value="' + esc(it.path) + '"' + checked + '></td><td class="nm">' + icon + linkOpen + '</td><td>' + (isDir ? '—' : fmt(it.size)) + '</td>'
       + '<td>' + fmtTime(it.mtime) + '</td><td>' + esc(it.perm || '') + '</td>'
       + '<td class="ops">' + ops + '</td></tr>';
   });
   h += '</tbody></table>';
   $('listWrap').innerHTML = h;
+  updateSelectionUI();
+}
+
+function toggleAll(chk){
+  document.querySelectorAll('.row-chk').forEach(function(c){
+    c.checked = chk.checked;
+  });
+  updateSelectionUI();
+}
+
+function updateSelectionUI(){
+  selectedPaths = Array.from(document.querySelectorAll('.row-chk:checked')).map(function(c){ return c.value; });
+  var hasSel = selectedPaths.length > 0;
+  $('btnMove').disabled = !hasSel || state.locked;
+  $('btnZip').disabled = !hasSel || state.locked;
+  $('btnDelete').disabled = !hasSel; // 如果有批量删除按钮的话
+  var chkAll = $('chkAll');
+  if (chkAll) {
+    var chks = document.querySelectorAll('.row-chk');
+    chkAll.checked = chks.length > 0 && selectedPaths.length === chks.length;
+    chkAll.indeterminate = selectedPaths.length > 0 && selectedPaths.length < chks.length;
+  }
 }
 
 /* 事件委托 */
 document.addEventListener('click', function(e){
-  var el = e.target.closest ? e.target.closest('[data-go],[data-open],[data-edit],[data-dl],[data-ren],[data-del],[data-close]') : null;
+  var el = e.target.closest ? e.target.closest('[data-go],[data-open],[data-edit],[data-dl],[data-ren],[data-del],[data-close],[data-extract]') : null;
   if (!el) return;
   if (el.hasAttribute('data-close')) { closeM(el.getAttribute('data-close')); return; }
   if (el.hasAttribute('data-go')) { loadList(el.getAttribute('data-go')); return; }
@@ -330,6 +406,14 @@ document.addEventListener('click', function(e){
   if (el.hasAttribute('data-dl')) { location.href = API + '?action=download&path=' + encodeURIComponent(el.getAttribute('data-dl')); return; }
   if (el.hasAttribute('data-ren')) { doRename(el.getAttribute('data-ren'), el.getAttribute('data-name') || ''); return; }
   if (el.hasAttribute('data-del')) { doDelete(el.getAttribute('data-del'), el.getAttribute('data-name') || ''); return; }
+  if (el.hasAttribute('data-extract')) { openExtract(el.getAttribute('data-extract')); return; }
+});
+
+/* 复选框变更更新选择状态 */
+document.addEventListener('change', function(e){
+  if (e.target.matches('.row-chk, #chkAll')) {
+    updateSelectionUI();
+  }
 });
 
 /* ---------- 编辑 ---------- */
@@ -425,6 +509,83 @@ $('btnConfirmOk').addEventListener('click', function(){
   closeM('mConfirm');
   if (typeof confirmCb === 'function') confirmCb();
   confirmCb = null;
+});
+
+/* ---------- 移动 ---------- */
+var movePaths = [];
+$('btnMove').addEventListener('click', function(){
+  if (!selectedPaths.length) { toast('请先选择要移动的项目', 'err'); return; }
+  if (state.locked) { toast('容量超限，移动功能已关闭', 'err'); return; }
+  movePaths = selectedPaths.slice();
+  var names = movePaths.map(function(p){ return p.split('/').pop(); }).join('、');
+  $('moveInfo').textContent = '将移动 ' + movePaths.length + ' 个项目：' + names;
+  $('moveDst').value = '';
+  openM('mMove');
+});
+$('btnMoveOk').addEventListener('click', function(){
+  var dst = $('moveDst').value.trim();
+  var btn = this;
+  btn.disabled = true;
+  post('move', {src_paths: JSON.stringify(movePaths), dst_path: dst}).then(function(j){
+    if (!j.ok) throw new Error(j.msg || '移动失败');
+    toast(j.msg, 'ok');
+    closeM('mMove');
+    movePaths = [];
+    return loadList(curPath);
+  }).catch(function(err){ toast(err.message, 'err'); })
+    .then(function(){ btn.disabled = false; });
+});
+
+/* ---------- 解压 ---------- */
+var extractPath = '';
+function openExtract(path){
+  extractPath = path;
+  var name = path.split('/').pop();
+  $('extractInfo').textContent = '解压文件：' + name;
+  $('extractDst').value = '';
+  openM('mExtract');
+}
+$('btnExtractOk').addEventListener('click', function(){
+  var dst = $('extractDst').value.trim();
+  var btn = this;
+  btn.disabled = true;
+  post('extract', {path: extractPath, dst_path: dst}).then(function(j){
+    if (!j.ok) throw new Error(j.msg || '解压失败');
+    toast(j.msg, 'ok');
+    closeM('mExtract');
+    extractPath = '';
+    return loadList(curPath);
+  }).catch(function(err){ toast(err.message, 'err'); })
+    .then(function(){ btn.disabled = false; });
+});
+
+/* ---------- 压缩为 ZIP ---------- */
+var zipPaths = [];
+$('btnZip').addEventListener('click', function(){
+  if (!selectedPaths.length) { toast('请先选择要压缩的项目', 'err'); return; }
+  if (state.locked) { toast('容量超限，压缩功能已关闭', 'err'); return; }
+  zipPaths = selectedPaths.slice();
+  var names = zipPaths.map(function(p){ return p.split('/').pop(); }).join('、');
+  $('zipInfo').textContent = '将压缩 ' + zipPaths.length + ' 个项目：' + names;
+  $('zipName').value = 'archive.zip';
+  openM('mZip');
+});
+$('btnZipOk').addEventListener('click', function(){
+  var name = $('zipName').value.trim();
+  if (!name) { toast('请输入压缩包名称', 'err'); return; }
+  if (!name.toLowerCase().endsWith('.zip')) name += '.zip';
+  var btn = this;
+  btn.disabled = true;
+  // zip_path 相对于当前目录
+  var zipRel = curPath === '' ? name : curPath + '/' + name;
+  post('zip', {src_paths: JSON.stringify(zipPaths), zip_path: zipRel}).then(function(j){
+    if (!j.ok) throw new Error(j.msg || '压缩失败');
+    toast(j.msg, 'ok');
+    closeM('mZip');
+    zipPaths = [];
+    return loadList(curPath);
+  }).catch(function(err){ toast(err.message, 'err'); })
+    .then(function(){ btn.disabled = false; });
 });
 
 /* ---------- 上传 ---------- */

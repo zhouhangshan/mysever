@@ -716,6 +716,167 @@ switch ($action) {
         }
         exit;
 
+    case 'move':
+        require_auth();
+        $srcPaths = $_POST['src_paths'] ?? '';
+        $dstRel = safe_rel((string)($_POST['dst_path'] ?? ''), true);
+        if (is_string($srcPaths)) {
+            $decoded = json_decode($srcPaths, true);
+            $srcPaths = is_array($decoded) ? $decoded : [$srcPaths];
+        }
+        if (!is_array($srcPaths) || !$srcPaths) {
+            jout(['ok' => false, 'msg' => '请选择要移动的项目'], 400);
+        }
+        $dstAbs = abs_path($dstRel);
+        real_inside($dstAbs);
+        if (!is_dir($dstAbs)) {
+            jout(['ok' => false, 'msg' => '目标目录不存在'], 404);
+        }
+        $done = 0;
+        $errors = [];
+        foreach ($srcPaths as $p) {
+            try {
+                $rel = safe_rel((string)$p, false);
+                $abs = abs_path($rel);
+                real_inside($abs);
+                if (!file_exists($abs) && !is_link($abs)) {
+                    $errors[] = $rel . '：不存在';
+                    continue;
+                }
+                $name = basename($abs);
+                $target = $dstAbs . '/' . $name;
+                if (file_exists($target) || is_link($target)) {
+                    $errors[] = $name . '：目标位置已存在同名项目';
+                    continue;
+                }
+                if (!@rename($abs, $target)) {
+                    $errors[] = $name . '：移动失败';
+                    continue;
+                }
+                $done++;
+            } catch (Throwable $e) {
+                $errors[] = (string)$p . '：' . $e->getMessage();
+            }
+        }
+        jout(['ok' => $done > 0, 'msg' => "已移动 {$done} 项" . ($errors ? '，失败 ' . count($errors) . ' 项' : ''),
+              'data' => ['done' => $done, 'errors' => $errors]]);
+
+    case 'extract':
+        require_auth();
+        $rel = safe_rel((string)($_POST['path'] ?? ''), false);
+        $abs = abs_path($rel);
+        real_inside($abs);
+        if (!is_file($abs) || is_link($abs)) {
+            jout(['ok' => false, 'msg' => '压缩包文件不存在'], 404);
+        }
+        $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+        $dstRel = (string)($_POST['dst_path'] ?? '');
+        $dstAbs = $dstRel !== '' ? abs_path(safe_rel($dstRel, true)) : dirname($abs);
+        real_inside($dstAbs);
+        if (!is_dir($dstAbs)) {
+            jout(['ok' => false, 'msg' => '解压目标目录不存在'], 404);
+        }
+        $result = ['extracted' => 0, 'errors' => []];
+        try {
+            if ($ext === 'zip') {
+                $zip = new ZipArchive();
+                $openRes = $zip->open($abs);
+                if ($openRes !== true) {
+                    throw new RuntimeException('无法打开 ZIP 文件（错误码：' . $openRes . '）');
+                }
+                $zip->extractTo($dstAbs);
+                $result['extracted'] = $zip->numFiles;
+                $zip->close();
+            } elseif (in_array($ext, ['gz', 'tgz', 'tar'], true) || str_ends_with($abs, '.tar.gz')) {
+                $phar = new PharData($abs);
+                $phar->extractTo($dstAbs, null, true);
+                $result['extracted'] = count($phar);
+            } else {
+                throw new RuntimeException('不支持的压缩格式：.' . $ext . '（支持 .zip, .tar.gz, .tgz, .tar）');
+            }
+            jout(['ok' => true, 'msg' => "已解压 {$result['extracted']} 个文件到 " . ($dstRel !== '' ? $dstRel : '当前目录'), 'data' => $result]);
+        } catch (Throwable $e) {
+            jout(['ok' => false, 'msg' => '解压失败：' . $e->getMessage()], 500);
+        }
+
+    case 'zip':
+        require_auth();
+        $srcPaths = $_POST['src_paths'] ?? '';
+        $zipRel = safe_rel((string)($_POST['zip_path'] ?? ''), false);
+        if (is_string($srcPaths)) {
+            $decoded = json_decode($srcPaths, true);
+            $srcPaths = is_array($decoded) ? $decoded : [$srcPaths];
+        }
+        if (!is_array($srcPaths) || !$srcPaths) {
+            jout(['ok' => false, 'msg' => '请选择要压缩的项目'], 400);
+        }
+        $zipAbs = abs_path($zipRel);
+        real_inside($zipAbs, false);
+        if (file_exists($zipAbs) || is_link($zipAbs)) {
+            jout(['ok' => false, 'msg' => '目标压缩包已存在'], 409);
+        }
+        $zipDir = dirname($zipAbs);
+        real_inside($zipDir);
+        if (!is_dir($zipDir)) {
+            jout(['ok' => false, 'msg' => '目标目录不存在'], 404);
+        }
+        if (!is_writable($zipDir)) {
+            jout(['ok' => false, 'msg' => '目标目录不可写'], 403);
+        }
+        $added = 0;
+        $errors = [];
+        try {
+            $zip = new ZipArchive();
+            if ($zip->open($zipAbs, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('无法创建 ZIP 文件');
+            }
+            foreach ($srcPaths as $p) {
+                try {
+                    $rel = safe_rel((string)$p, false);
+                    $abs = abs_path($rel);
+                    real_inside($abs);
+                    if (!file_exists($abs) && !is_link($abs)) {
+                        $errors[] = $rel . '：不存在';
+                        continue;
+                    }
+                    if (is_link($abs) || is_file($abs)) {
+                        $zip->addFile($abs, $rel);
+                        $added++;
+                    } elseif (is_dir($abs)) {
+                        $stack = [$abs];
+                        while ($stack) {
+                            $cur = array_pop($stack);
+                            $items = @scandir($cur);
+                            if ($items === false) continue;
+                            foreach ($items as $it) {
+                                if ($it === '.' || $it === '..') continue;
+                                $child = $cur . '/' . $it;
+                                if (is_link($child)) continue;
+                                if (is_dir($child)) {
+                                    $stack[] = $child;
+                                } else {
+                                    $childRel = substr($child, strlen(WLY_ROOT) + 1);
+                                    $zip->addFile($child, $childRel);
+                                    $added++;
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable $e) {
+                    $errors[] = (string)$p . '：' . $e->getMessage();
+                }
+            }
+            $zip->close();
+            if ($added === 0 && !$errors) {
+                @unlink($zipAbs);
+                jout(['ok' => false, 'msg' => '没有可压缩的文件'], 400);
+            }
+            jout(['ok' => true, 'msg' => "已创建压缩包（包含 {$added} 个文件）", 'data' => ['path' => $zipRel, 'files' => $added, 'errors' => $errors]]);
+        } catch (Throwable $e) {
+            if (file_exists($zipAbs)) @unlink($zipAbs);
+            jout(['ok' => false, 'msg' => '压缩失败：' . $e->getMessage()], 500);
+        }
+
     default:
         jout(['ok' => false, 'msg' => '未知操作'], 400);
 }
