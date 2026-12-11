@@ -218,6 +218,7 @@ function esc(s){
 }
 function toast(msg, type){
   var t = $('toast');
+  if (!t) return;
   t.textContent = msg;
   t.className = 'toast on ' + (type || '');
   clearTimeout(toast._t);
@@ -294,18 +295,29 @@ function applyState(s){
   if (s.size !== undefined) state.size = s.size;
   state.locked = !!s.locked;
   if (s.max_upload) { state.maxUpload = s.max_upload; state.maxUploadText = fmt(s.max_upload); }
-  $('statSize').textContent = '当前占用 ' + fmt(state.size);
-  $('statSize').className = 'stat' + (state.locked ? ' warn' : '');
+  var statEl = $('statSize');
+  if (statEl) {
+    statEl.textContent = '当前占用 ' + fmt(state.size);
+    statEl.className = 'stat' + (state.locked ? ' warn' : '');
+  }
   var b = $('banners');
-  b.innerHTML = state.locked
-    ? '<div class="banner danger">容量已达 ' + fmt(state.size) + '，超过 50 MB 上限：<strong>上传、新建、移动、压缩功能已关闭</strong>，可删除文件后恢复。</div>'
-    : '';
-  $('btnUpPick').disabled = state.locked;
-  $('btnMkdir').disabled = state.locked;
-  $('btnNewFile').disabled = state.locked;
-  $('btnMove').disabled = state.locked || !selectedPaths.length;
-  $('btnZip').disabled = state.locked || !selectedPaths.length;
-  $('limitTip').textContent = '单文件上限 ' + state.maxUploadText + (state.locked ? '' : '；上传/新建/移动/压缩已启用');
+  if (b) {
+    b.innerHTML = state.locked
+      ? '<div class="banner danger">容量已达 ' + fmt(state.size) + '，超过 50 MB 上限：<strong>上传、新建、移动、压缩功能已关闭</strong>，可删除文件后恢复。</div>'
+      : '';
+  }
+  var btnUpPick = $('btnUpPick');
+  if (btnUpPick) btnUpPick.disabled = state.locked;
+  var btnMkdir = $('btnMkdir');
+  if (btnMkdir) btnMkdir.disabled = state.locked;
+  var btnNewFile = $('btnNewFile');
+  if (btnNewFile) btnNewFile.disabled = state.locked;
+  var btnMove = $('btnMove');
+  if (btnMove) btnMove.disabled = state.locked || !selectedPaths.length;
+  var btnZip = $('btnZip');
+  if (btnZip) btnZip.disabled = state.locked || !selectedPaths.length;
+  var limitTip = $('limitTip');
+  if (limitTip) limitTip.textContent = '单文件上限 ' + state.maxUploadText + (state.locked ? '' : '；上传/新建/移动/压缩已启用');
 }
 
 function refreshState(){
@@ -384,9 +396,10 @@ function toggleAll(chk){
 function updateSelectionUI(){
   selectedPaths = Array.from(document.querySelectorAll('.row-chk:checked')).map(function(c){ return c.value; });
   var hasSel = selectedPaths.length > 0;
-  $('btnMove').disabled = !hasSel || state.locked;
-  $('btnZip').disabled = !hasSel || state.locked;
-  $('btnDelete').disabled = !hasSel; // 如果有批量删除按钮的话
+  var btnMove = $('btnMove');
+  if (btnMove) btnMove.disabled = !hasSel || state.locked;
+  var btnZip = $('btnZip');
+  if (btnZip) btnZip.disabled = !hasSel || state.locked;
   var chkAll = $('chkAll');
   if (chkAll) {
     var chks = document.querySelectorAll('.row-chk');
