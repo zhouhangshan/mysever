@@ -1,0 +1,199 @@
+{
+  "id": "L09",
+  "index": 9,
+  "chapter": "第五幕 · 食堂风云",
+  "title": "冰红茶 vs coke",
+  "subtitle": "三块五与三块",
+  "scene": "canteen",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 4,
+  "hpScale": 1.18,
+  "dmgScale": 1.02,
+  "speedScale": 1.0,
+  "tagline": "胜喵把 coke 放在桌上，发出“咚”的一声。黄车感到一股强劲的战意。",
+  "brief": "胜喵体内热量极高，每隔一阵会喷射蒸汽，烫伤一整片水稻。\n它记不住你的名字，但它记得每一株水稻的位置。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner",
+    "mung_shenwei",
+    "shengmiao"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 125,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "steam_heat",
+    "title": "胜喵的蒸汽",
+    "interval": 16,
+    "short": "每隔一阵，随机两三株水稻被蒸汽烫伤",
+    "guide": "胜喵的体热会把空气烧成蒸汽。每 16 秒，随机 3 株水稻受到 40 点烫伤并被蒸汽遮蔽。\n多修一些便宜的城墙，别把鸡蛋放在一个格子里。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 80,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 102,
+      "name": "胜喵登场",
+      "big": false,
+      "units": [
+        {
+          "z": "shengmiao",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 124,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 146,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "shengmiao",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 95,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 80,
+    "score": 480
+  },
+  "rareBoss": true
+}

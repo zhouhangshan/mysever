@@ -1,0 +1,100 @@
+{
+  "id": "L01",
+  "index": 1,
+  "chapter": "第一幕 · 报到日",
+  "title": "校门安检",
+  "subtitle": "液体不能带入",
+  "scene": "gate",
+  "weather": "clear",
+  "bgm": "school",
+  "difficulty": 1,
+  "hpScale": 0.7,
+  "dmgScale": 0.6,
+  "speedScale": 0.9,
+  "tagline": "福中的横幅挂了三层，安检门是新装的——专门为这一届装的。",
+  "brief": "第一批冲过来的是最普通的绿豆兵，皮薄、走得像在散步。\n它们想先抢走你的校门，再抢走你的水稻。",
+  "enemies": [
+    "mung_grunt"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_wall"
+  ],
+  "startSun": 150,
+  "sunFirst": 5,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": null,
+  "waves": [
+    {
+      "t": 9,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 28,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 50,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 70,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": 0
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": 4
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 48,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 50,
+    "score": 120
+  },
+  "rareBoss": true
+}

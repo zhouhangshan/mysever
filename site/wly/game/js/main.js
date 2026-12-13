@@ -1,0 +1,219 @@
+/* =========================================================================
+ * 神农大战绿豆 · 入口 / 场景管理 / 主循环
+ * ========================================================================= */
+(function (SG) {
+  'use strict';
+
+  const App = {
+    canvas: null,
+    ctx: null,
+    scene: null,
+    scenes: null,
+    current: '',
+    last: 0,
+    ready: false,
+    scale: 1,
+    dpr: 1,
+
+    async init() {
+      this.canvas = document.getElementById('game-canvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.scenes = SG.Scenes;
+
+      SG.Store.loadSettings();
+      SG.Store.loadProgress();
+      SG.Store.loadCodes();
+      SG.Store.loadBoard();
+      SG.Store.loadDex();
+
+      const s = SG.Store.settings;
+      SG.Audio.setSfxEnabled(s.sfx);
+      SG.Audio.setMusicEnabled(s.music);
+
+      // 资源
+      SG.Assets = {
+        images: {},
+        load(map) {
+          return Promise.all(Object.entries(map).map(([k, src]) => new Promise(res => {
+            const im = new Image();
+            im.onload = () => { SG.Assets.images[k] = im; res(im); };
+            im.onerror = () => res(null);
+            im.src = src;
+            setTimeout(() => res(im), 4000);
+          })));
+        },
+      };
+      await SG.Assets.load({
+        boar: 'assets/img/boar.png',
+        taige: 'assets/img/taige.jpg',
+        shennong: 'assets/img/shennong.jpg',
+        wuzhu: 'assets/img/wuzhu.jpg',
+        huangche: 'assets/img/huangche.jpg',
+      });
+
+      // 关卡
+      const log = SG.DEBUG ? console.log : null;
+      await SG.Levels.load(log);
+
+      // 排行榜：从服务器 record.txt 同步共享榜单
+      await SG.Store.fetchBoard();
+
+      // 预生成程序化立绘
+      this.preRender();
+
+      this.resize();
+      window.addEventListener('resize', () => this.resize());
+      this.bind();
+
+      // 关闭 loading
+      const ld = document.getElementById('loading');
+      if (ld) { ld.classList.add('done'); setTimeout(() => ld.remove(), 600); }
+      this.ready = true;
+
+      // 自检模式
+      if (/[?&]selftest=1/.test(location.search) && SG.SelfTest) {
+        setTimeout(() => SG.SelfTest.run(), 100);
+      }
+
+      if (!/[?&]selftest=1/.test(location.search)) this.go('home');
+
+      // 开发用：直接进入某个界面 / 关卡（用于截图与调试）
+      const q = new URLSearchParams(location.search);
+      if (q.get('screen')) this.go(q.get('screen'));
+      if (q.get('codes') === '1') { SG.Store.unlockCode('shennong'); SG.Store.unlockCode('mung'); }
+      if (q.get('level')) {
+        const lv = SG.Levels.get(q.get('level'));
+        if (lv) {
+          this.go('battle', { level: lv, mode: 'story', skipStory: q.get('story') !== '1' });
+          if (q.get('demo') === '1' && SG.Demo) SG.Demo.fill(this.scene);
+        }
+      }
+      this.last = performance.now();
+      requestAnimationFrame(ts => this.loop(ts));
+    },
+
+    preRender() {
+      // 预渲染程序化头像，减少对话时的卡顿
+      ['fenglan', 'huohua', 'wangda', 'jieheniao', 'shengmiao', 'haoyan', 'doushao'].forEach(id => {
+        try { SG.Art.portraitDataURL(id, 256); } catch (e) { }
+      });
+    },
+
+    resize() {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const s = Math.min(vw / SG.W, vh / SG.H);
+      this.scale = s;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      this.dpr = dpr;
+      const stage = document.getElementById('stage');
+      if (stage) stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+      const cw = Math.round(SG.W * s * dpr), ch = Math.round(SG.H * s * dpr);
+      if (this.canvas.width !== cw || this.canvas.height !== ch) {
+        this.canvas.width = cw;
+        this.canvas.height = ch;
+      }
+      this.canvas.style.width = (SG.W * s) + 'px';
+      this.canvas.style.height = (SG.H * s) + 'px';
+      this.ctx.setTransform(cw / SG.W, 0, 0, ch / SG.H, 0, 0);
+      this.ctx.imageSmoothingEnabled = true;
+    },
+
+    bind() {
+      const c = this.canvas;
+      const fwd = (fn) => (e) => {
+        if (!this.scene || !this.scene[fn]) return;
+        SG.Audio.init();
+        this.scene[fn](e);
+      };
+      c.addEventListener('pointerdown', (e) => { e.preventDefault(); fwd('onPointerDown')(e); });
+      c.addEventListener('pointermove', (e) => { fwd('onPointerMove')(e); });
+      c.addEventListener('pointerup', (e) => { fwd('onPointerUp')(e); });
+      c.addEventListener('pointercancel', (e) => { fwd('onPointerUp')(e); });
+      c.addEventListener('pointerleave', (e) => { fwd('onPointerUp')(e); });
+      c.addEventListener('contextmenu', e => e.preventDefault());
+      c.style.touchAction = 'none';
+
+      // 首次交互解锁音频
+      const unlock = () => { SG.Audio.init(); window.removeEventListener('pointerdown', unlock); };
+      window.addEventListener('pointerdown', unlock);
+
+      // ESC 返回
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (SG.UI._modalStack.length) { SG.UI._modalStack[SG.UI._modalStack.length - 1].close(); return; }
+        if (this.current !== 'home' && this.current !== 'battle') { SG.App.go('home'); }
+      });
+
+      // 全局错误显示
+      window.addEventListener('error', (e) => this.showError(e.message, e.filename, e.lineno));
+      window.addEventListener('unhandledrejection', (e) => this.showError(String(e.reason && e.reason.message || e.reason), '', ''));
+    },
+
+    showError(msg, file, line) {
+      let box = document.getElementById('errlog');
+      if (!box) {
+        box = SG.el('div', '', '');
+        box.id = 'errlog';
+        document.body.appendChild(box);
+      }
+      box.innerHTML += `<div>⚠ ${msg} ${file ? '<small>' + String(file).split('/').pop() + ':' + line + '</small>' : ''}</div>`;
+      box.style.display = 'block';
+      console.error(msg, file, line);
+    },
+
+    showScreen(name) {
+      ['home', 'levels', 'bestiary', 'endless', 'duel'].forEach(n => {
+        const d = document.getElementById('scene-' + n);
+        if (d) d.classList.toggle('active', n === name);
+      });
+      this.screen = name;
+    },
+
+    go(name, opts) {
+      if (this.scene && this.scene.exit) {
+        try { this.scene.exit(); } catch (e) { console.error(e); }
+      }
+      SG.UI.closeAll();
+      SG.Dialogue.hide();
+      if (!this.scenes[name]) { console.warn('未知场景', name); return; }
+      this.current = name;
+      this.scene = this.scenes[name];
+      // 过渡
+      const fade = document.getElementById('fade');
+      if (fade) {
+        fade.classList.add('on');
+        setTimeout(() => fade.classList.remove('on'), 260);
+      }
+      this.scene.enter(opts || {});
+    },
+
+    loop(ts) {
+      const dt = Math.min(0.05, Math.max(0, (ts - this.last) / 1000));
+      this.last = ts;
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, SG.W, SG.H);
+      if (this.scene) {
+        try {
+          this.scene.update(dt);
+          this.scene.render(ctx);
+        } catch (e) {
+          this.showError(e.message, e.stack ? e.stack.split('\n')[1] : '', 0);
+          console.error(e);
+        }
+      }
+      if (/[?&]probe=1/.test(location.search) && this.scene && this.scene.battle) {
+        const b = this.scene.battle;
+        document.title = 't=' + b.t.toFixed(1) + ' st=' + b.state + ' p=' + b.paused + ' dlg=' + (SG.Dialogue.active ? 1 : 0);
+      }
+      requestAnimationFrame(t => this.loop(t));
+    },
+  };
+
+  SG.App = App;
+  window.addEventListener('DOMContentLoaded', () => {
+    App.init().catch(e => {
+      console.error(e);
+      App.showError('初始化失败：' + e.message, '', '');
+    });
+  });
+})(window.SG);

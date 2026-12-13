@@ -1,0 +1,221 @@
+{
+  "id": "L10",
+  "index": 10,
+  "chapter": "第六幕 · 晚自习",
+  "title": "六摩尔试卷",
+  "subtitle": "约两万光年",
+  "scene": "classroom",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 5,
+  "hpScale": 1.3,
+  "dmgScale": 1.1,
+  "speedScale": 1.0,
+  "tagline": "黑板上写着今天的作业：每科一摩尔，合计六摩尔。请按“米”领取。",
+  "brief": "雷霆烧刚大风车大绿豆——扛着一整捆试卷走路，砸下来的那一下能直接碾碎水稻。\n它不会吃，它只会砸。请用城墙骗它出手。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner",
+    "mung_shenwei",
+    "mung_giant"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 150,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "wang_relative",
+    "title": "王大相对论",
+    "interval": 15,
+    "duration": 6,
+    "short": "每 15 秒，一行水稻被宣布“你们不行”，攻击 -40%",
+    "guide": "王大的相对论：无论你打得好不好，结论永远指向“你们不行”。\n每 15 秒随机一行水稻攻击 -40%，持续 6 秒。别把主力全堆在一行。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 82,
+      "name": "大风车登场",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 104,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 126,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 148,
+      "name": "第六波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 170,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 76,
+        "section": "中段"
+      },
+      {
+        "t": 160,
+        "section": "后段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 100,
+    "score": 560
+  },
+  "rareBoss": true
+}

@@ -1,0 +1,175 @@
+{
+  "id": "L06",
+  "index": 6,
+  "chapter": "第四幕 · 大课间",
+  "title": "十分钟一千公里",
+  "subtitle": "跑不完就加跑",
+  "scene": "track",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 3,
+  "hpScale": 1.0,
+  "dmgScale": 0.9,
+  "speedScale": 1.0,
+  "tagline": "大课间十分钟，跑一千公里。一分钟内集合完毕，迟到加跑。",
+  "brief": "郝严的哨子一响，全场绿豆会开始冲刺。\n冲刺只有三秒，但那三秒足够它们冲到你脸上——提前把城墙修厚。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 100,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "drill_run",
+    "title": "跑操催命鼓",
+    "interval": 18,
+    "short": "哨声一响，全场绿豆冲刺 3 秒",
+    "guide": "郝严的哨子随时会响。哨响后 1 秒，全场绿豆移速 ×2，持续 3 秒。\n听到“跑操”就准备挨打，或者提前上冰红茶藤减速。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 78,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 98,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 118,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 55,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 70,
+    "score": 300
+  },
+  "rareBoss": true
+}

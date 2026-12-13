@@ -1,0 +1,165 @@
+{
+  "id": "L05",
+  "index": 5,
+  "chapter": "第三幕 · 直播班",
+  "title": "电击清醒装置",
+  "subtitle": "与同类班级差这么多！",
+  "scene": "classroom",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 3,
+  "hpScale": 1.05,
+  "dmgScale": 0.9,
+  "speedScale": 1.0,
+  "tagline": "希沃白板、电击桌、防逃跑门锁，以及一个永远指向“你们不行”的投影仪。",
+  "brief": "电击桌每隔一阵就会放电，整行水稻会被电得短暂罢工。\n把不同种类的水稻分散摆，别让一行全被电趴下。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun"
+  ],
+  "startSun": 100,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "shock_desk",
+    "title": "电击清醒装置",
+    "interval": 14,
+    "short": "每隔一会儿，随机一行被电击，该行水稻短暂罢工",
+    "guide": "电击桌是王大装的。每 14 秒随机电一行，被电的水稻会僵直 1.5 秒、掉一点血。\n把关键火力分散到不同行。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 80,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 102,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 45,
+        "section": "中段"
+      },
+      {
+        "t": 88,
+        "section": "后段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 60,
+    "score": 260
+  },
+  "rareBoss": true
+}

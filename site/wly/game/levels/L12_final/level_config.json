@@ -1,0 +1,248 @@
+{
+  "id": "L12",
+  "index": 12,
+  "chapter": "终幕 · 决战疯癫之巅",
+  "title": "决战疯癫之巅！",
+  "subtitle": "明天，叫家长。全部。",
+  "scene": "rooftop",
+  "weather": "rain",
+  "bgm": "boss",
+  "difficulty": 6,
+  "hpScale": 1.4,
+  "dmgScale": 1.2,
+  "speedScale": 1.0,
+  "tagline": "天台上风很大，雨很冷。王大说：明天，叫家长。全部。",
+  "brief": "绿豆博士站在天台边缘，手里拿着一沓试卷和一根避雷针。\n它会召唤天雷劈你的水稻——听雷声，提前换位。\n这是最后一关，输了就要复读。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner",
+    "mung_shenwei",
+    "mung_giant",
+    "mung_doctor"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 200,
+  "sunFirst": 4,
+  "sunInterval": 8,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "storm",
+    "title": "疯癫之巅",
+    "interval": 9,
+    "short": "雷雨天：天雷随机劈水稻，打雷有音效",
+    "guide": "天台的雷专劈水稻。每隔 9 秒，一道雷随机落在一格，劈掉那片水稻一大截血。\n雷只劈水稻，不劈绿豆——这就是它的不讲武德。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 82,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 106,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 130,
+      "name": "决战疯癫之巅",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 160,
+      "name": "第六波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 4,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 190,
+      "name": "第七波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 220,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 4,
+          "row": "random"
+        },
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": {
+    "id": "mung_doctor",
+    "name": "绿豆博士",
+    "hp": 14000,
+    "at": 130,
+    "phases": 3
+  },
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 60,
+        "section": "中段"
+      },
+      {
+        "t": 128,
+        "section": "决战"
+      },
+      {
+        "t": 195,
+        "section": "后段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 200,
+    "score": 1500
+  },
+  "rareBoss": true
+}

@@ -1,0 +1,125 @@
+{
+  "id": "L02",
+  "index": 2,
+  "chapter": "第一幕 · 报到日",
+  "title": "201 宿舍",
+  "subtitle": "二十个床位，六个活人",
+  "scene": "dorm",
+  "weather": "clear",
+  "bgm": "school",
+  "difficulty": 1,
+  "hpScale": 0.8,
+  "dmgScale": 0.7,
+  "speedScale": 0.95,
+  "tagline": "空调的铭牌上写着公元前 221 年。它吐的是热气，现在是九月。",
+  "brief": "铁锅绿豆把锅盖顶在头上，普通稻粒打上去会叮一声弹开。\n它走得慢，但很抗揍——用城墙拖住它，用加农炮轰它。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon"
+  ],
+  "startSun": 125,
+  "sunFirst": 5,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": null,
+  "waves": [
+    {
+      "t": 9,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 26,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 44,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 66,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 88,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 42,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 50,
+    "score": 150
+  },
+  "rareBoss": true
+}

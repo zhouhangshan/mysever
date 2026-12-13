@@ -1,0 +1,181 @@
+{
+  "id": "L07",
+  "index": 7,
+  "chapter": "第四幕 · 大课间",
+  "title": "我不能让任何人豪过我",
+  "subtitle": "10:0",
+  "scene": "classroom_gold",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 3,
+  "hpScale": 1.08,
+  "dmgScale": 0.98,
+  "speedScale": 1.0,
+  "tagline": "霍华的糖气会平等地袭击每一个人，包括王大，也包括你的水稻。",
+  "brief": "糖气一弥漫，全场水稻攻速下降 30%，绿豆却越糖越兴奋。\n趁糖气散去的空档集火，别在雾里硬拼。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 100,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "sugar_fog",
+    "title": "糖气弥漫",
+    "interval": 20,
+    "duration": 6,
+    "short": "糖气每 20 秒弥漫一次，水稻攻速 -30%",
+    "guide": "霍华越糖越强，糖气平等地袭击每一个人。\n糖气弥漫的 6 秒里水稻攻速 -30%，绿豆不受影响。撑过去就好。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 78,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 98,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 4,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 118,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 4,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 50,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 70,
+    "score": 340
+  },
+  "rareBoss": true
+}
