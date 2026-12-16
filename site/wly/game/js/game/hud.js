@@ -92,6 +92,32 @@
         });
       }
 
+      /* ---------- 对掏模式：倒计时 ---------- */
+      if (game.mode === 'duel' && game.duelTime != null) {
+        const s = Math.max(0, Math.ceil(game.duelTime));
+        const mm = Math.floor(s / 60), ss = s % 60;
+        D.rr(ctx, 640 - 62, 112, 124, 34, 10);
+        ctx.fillStyle = 'rgba(20,16,10,.82)'; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = s <= 10 ? 'rgba(255,120,90,.9)' : 'rgba(255,214,120,.55)'; ctx.stroke();
+        D.text(ctx, '⏱ ' + mm + ':' + U.pad(ss), 640, 129, {
+          size: 20, align: 'center', color: s <= 10 ? '#ff9b8b' : '#ffe6a8',
+          stroke: 'rgba(30,20,10,.8)', strokeW: 4,
+        });
+      }
+
+      /* ---------- 对掏模式：双方视角提示 ---------- */
+      if (game.mode === 'duel') {
+        const side = game.duelSide || 'rice';
+        D.rr(ctx, 14, 108, 132, 26, 8);
+        ctx.fillStyle = side === 'mung' ? 'rgba(123,191,74,.28)' : 'rgba(95,168,50,.28)';
+        ctx.fill();
+        ctx.strokeStyle = side === 'mung' ? 'rgba(190,240,140,.7)' : 'rgba(255,214,120,.7)';
+        ctx.lineWidth = 1.5; ctx.stroke();
+        D.text(ctx, side === 'mung' ? 'P2 · 绿豆方' : 'P1 · 神农方', 80, 121, {
+          size: 13, align: 'center', color: '#ffe6a8', stroke: 'rgba(0,0,0,.6)', strokeW: 3,
+        });
+      }
+
       /* ---------- 底栏 ---------- */
       const bg2 = ctx.createLinearGradient(0, 632, 0, SG.H);
       bg2.addColorStop(0, 'rgba(30,22,14,.92)');

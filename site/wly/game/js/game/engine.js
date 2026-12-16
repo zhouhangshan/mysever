@@ -224,7 +224,7 @@
         }
       }
       // 胜利：所有波次出完 + 场上无普通僵尸 + 无 Boss
-      if (this.mode === 'endless') return; // 无尽模式不会“通关”，只会被推平
+      if (this.mode === 'endless' || this.mode === 'duel') return; // 无尽/对掏不会“通关”
       if (!this.waves.length && !this.spawnQueue.length) {
         const alive = this.zombies.filter(z => !z.dead && z.type !== 'egg_doctor' && z.type !== 'egg_dj');
         if (!alive.length && !this.boss) {
@@ -420,6 +420,8 @@
       opts = opts || {};
       const def = SG.ZOMBIES[type];
       if (!def) return null;
+      // 对掏模式：限制同屏僵尸数量，避免玩家方把画面刷爆
+      if (this.mode === 'duel' && !opts.ignoreCap && this.zombies.filter(x => !x.dead).length >= (this.duelZombieCap || 28)) return null;
       const z = {
         type, def, row,
         x: opts.x != null ? opts.x : SPAWN_X + U.rand(0, 40),
@@ -787,6 +789,8 @@
       this.zombies.forEach(o => { if (o !== z && !o.dead) this.damageZombie(o, 999999, { boar: true, silent: true }); });
       this.zombies = this.zombies.filter(o => o !== z);
       this.text(640, 300, '同归于尽', '#fff', 52);
+      // 对掏模式不走单机判负，由对掏场景结算
+      if (this.mode === 'duel') return;
       setTimeout(() => { if (this.state === 'playing') this.lose(); }, 1200);
     }
 
@@ -921,6 +925,41 @@
         if (!best || z.x < best.x) best = z;
       }
       return best;
+    }
+
+    /* ---------- 对掏模式：玩家方控制接口（由对掏场景调用） ---------- */
+    duelSummon(type, row, col) {
+      if (this.mode !== 'duel' || this.state !== 'playing') return null;
+      const def = SG.ZOMBIES[type];
+      if (!def) return null;
+      const r = U.clamp(row | 0, 0, G.rows - 1);
+      let x;
+      if (col == null) x = SPAWN_X + U.rand(0, 40);
+      else x = U.clamp(G.cx(U.clamp(col | 0, 0, G.cols - 1)) + 30, SPAWN_X - 420, SPAWN_X);
+      const z = this.spawnZombie(type, r, { x, ignoreCap: true });
+      if (z) z.bySummon = true;
+      return z;
+    }
+
+    duelCastTea(col, row) {
+      if (this.mode !== 'duel' || this.state !== 'playing') return false;
+      const p = this.plantAt(col, row);
+      if (!p || p.dead) return false;
+      if (this.tea <= 0) return false;
+      this.useTeaOnPlant(p);
+      return true;
+    }
+
+    /** 对掏模式：给己方水稻平均铺开（开局），不消耗资源；最多铺满前 3 列 */
+    duelSeedStart(ids) {
+      if (!ids || !ids.length) return;
+      let k = 0;
+      for (let c = 0; c < 3; c++) {
+        for (let r = 0; r < G.rows; r++) {
+          const id = ids[k++ % ids.length];
+          if (SG.PLANTS[id]) this.placePlant(id, c, r, { free: true });
+        }
+      }
     }
 
     fireProjectile(p, atk) {
@@ -1087,9 +1126,26 @@
       this.kills++;
       this.combo++;
       this.comboT = 2;
-      this.score += (z.def.score || 50) + Math.min(50, this.combo * 3);
+      const reward = (z.def.score || 50) + Math.min(50, this.combo * 3);
       this.audio.sfx(z.boss ? 'boom' : 'splat');
       this.fx.splat(z.x, z.y - 40, '#7bbf4a');
+      // 对掏模式：被玩家方（绿豆方）召唤的僵尸不给神农加钱，反而算到绿豆方
+      if (this.mode === 'duel') {
+        const enemy = !!z.bySummon;
+        this.duelScore = this.duelScore || { rice: 0, mung: 0 };
+        if (enemy) this.duelScore.mung += 10;
+        else {
+          this.score += reward;
+          this.duelScore.rice += Math.round((z.def.score || 50) * .1);
+        }
+        if (z.boss) {
+          this.fx.explode(z.x, z.y - 60, 120, '#ffd166');
+          this.fx.flash('#fff', .4);
+          this.shake(18);
+        }
+        return;
+      }
+      this.score += reward;
       if (z.boss) {
         this.fx.explode(z.x, z.y - 60, 120, '#ffd166');
         this.fx.flash('#fff', .4);
@@ -1368,6 +1424,39 @@
       } else {
         this.buffPlant(p, { rate: 2, time: 6 });
       }
+      // 对掏模式：无论技能内容，算一次有效出牌
+      if (this.mode === 'duel') { this.duelActions = (this.duelActions || 0) + 1; }
+    }
+
+    /** 对掏模式：开一局（重置并清理波次，双方都是同一套引擎的独立实例） */
+    duelStart(cfg) {
+      cfg = cfg || {};
+      this.state = 'playing';
+      this.paused = false;
+      this.t = 0;
+      this.levelTime = 0;
+      this.score = 0;
+      this.kills = 0;
+      this.combo = 0;
+      this.waves = [];
+      this.spawnQueue = [];
+      this.bossSpawned = true;
+      this.duelScore = { rice: 0, mung: 0 };
+      this.duelActions = 0;
+      this.duelTime = cfg.time || 120;
+      this.duelMult = cfg.mult || 1;
+      if (cfg.sun != null) this.sun = cfg.sun;
+      if (cfg.tea != null) this.tea = cfg.tea;
+      this.duelZombieCap = 28;
+      this.audio.music('tense');
+      return this;
+    }
+
+    /** 对掏模式：推进对局时钟，返回剩余秒数 */
+    duelTick(dt) {
+      if (this.state !== 'playing') return 0;
+      this.duelTime = Math.max(0, (this.duelTime || 0) - dt);
+      return this.duelTime;
     }
 
     buyTea() {
@@ -1408,6 +1497,7 @@
       }
       if (s === '对面是我蝶') {
         if (this.mode === 'duel') {
+          // 对掏专用：在单场内直接生效不刷记录，真正的"巨量资源"由对掏场景发给双方
           this.addSun(9999, 640, 300);
           this.toast('巨量资源到账！', '#ffe08a', 2);
           return { ok: true, msg: '巨量资源已到账（对掏模式）' };
@@ -1431,6 +1521,25 @@
       }
       ctx.translate(sx, sy);
 
+      // 对掏模式：绿豆方视角镜像渲染（水平翻转世界，HUD 不镜像）
+      if (this.duelMirror) {
+        ctx.save();
+        ctx.translate(SG.W, 0);
+        ctx.scale(-1, 1);
+        this.drawWorld(ctx);
+        ctx.restore();
+      } else {
+        this.drawWorld(ctx);
+      }
+      ctx.restore();
+
+      // HUD（不震屏、不镜像）
+      SG.HUD.render(this, ctx);
+      // 拖拽幽灵
+      if (!this.duelMirror) this.drawDrag(ctx);
+    }
+
+    drawWorld(ctx) {
       // 背景
       const scene = (this.level && this.level.scene) || 'gate';
       SG.Art.drawScene(ctx, scene, this.realT);
@@ -1539,12 +1648,6 @@
       }
 
       this.fx.renderScreen(ctx);
-      ctx.restore();
-
-      // HUD（不震屏）
-      SG.HUD.render(this, ctx);
-      // 拖拽幽灵
-      this.drawDrag(ctx);
     }
 
     drawHover(ctx) {
