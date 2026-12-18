@@ -129,26 +129,32 @@ best_date=2026-12-13
 
 ---
 
-## 六、对掏模式（接口预留说明）
+## 六、对掏模式（本地 2P 分屏已实现 · 联机接口预留）
 
-当前版本对掏模式只做了 **UI 占位 + 接口声明**，2P 本地分屏/联机对战在后续版本实现。
+当前版本已实现 **本地 2P 分屏对掏**：上下两个 canvas 各跑一套 `SG.Battle` 实例。
 
-页面里已经写好了规则草案（双方各最多 9 种出战单位、神农用烤鸡 / 绿豆用嘉希禾、限时或目标分数）。接口在 `js/scenes/duel.js` 的 `SG.DuelAPI`：
+- **P1 · 神农方（上方）**：鼠标点卡片选水稻、点格子种下；冰红茶拖到水稻上放技能。
+- **P2 · 绿豆方（下方，镜像视角）**：W/S/↑/↓ 选路、A/D/←/→ 选豆，空格/回车出战；也可直接把场外绿豆拖到指定列。
+- 双方各有暂停 / 投降按钮；倒计时结束按场上剩余血量判胜负，血量相同比分数。
+- 兑换码 `对面是我蝶`：对掏模式下给双方巨量资源（烤鸡 / 嘉希禾各 +9999）。
+- 隐藏单位：`我是神农666` 解锁 `warrior_rice`（超级战神稻）；`我是绿豆666` 解锁 `mung_god`（绿豆神，放置后全场同归于尽）。
+
+接口在 `js/scenes/duel.js` 的 `SG.DuelAPI`（已预留后续联机扩展）：
 
 ```js
-SG.DuelAPI.createLocalSession(opts)      // 本地 2P 分屏（优先实现）
-SG.DuelAPI.createP2PSession(opts)        // WebRTC DataChannel 点对点
-SG.DuelAPI.joinLanSession(roomCode)      // 局域网房号直连
-SG.DuelAPI.joinServerSession(url, roomId)// 服务器权威对局
+SG.DuelAPI.createLocalSession(opts)      // 本地 2P 分屏 ✅ 已实现
+SG.DuelAPI.createP2PSession(opts)        // WebRTC DataChannel 点对点（接口预留）
+SG.DuelAPI.joinLanSession(roomCode)      // 局域网房号直连（接口预留）
+SG.DuelAPI.joinServerSession(url, roomId)// 服务器权威对局（接口预留）
 SG.DuelAPI.actionSchema                  // 统一动作协议 { t, side, type, payload }
 ```
 
-实现思路（留给后续）：
+实现要点：
 
-1. 战斗引擎 `SG.Battle` 已经与渲染解耦，直接 `new SG.Battle(canvas, { level, mode: 'duel' })` 就能跑两套实例。
-2. 本地分屏：上下两个 canvas，各接一套指针映射；绿豆方用 `W/S` 选路、`A/D` 选豆，神农方用 `1-9` + 方向键。
+1. 战斗引擎 `SG.Battle` 与渲染解耦，`new SG.Battle(canvas, { level, mode: 'duel' })` 即可跑两套实例。
+2. 本地分屏：上下两个 canvas，各接一套指针映射；绿豆方用 `W/S` 选路、`A/D` 选豆，神农方用鼠标。
 3. 联机：只同步"动作"（种/放/用道具/投降），不同步帧；用 `actionSchema` 作为消息体。
-4. 兑换码 `对面是我蝶` 已在 `Battle.redeemCode()` 里留了 `mode === 'duel'` 分支。
+4. 兑换码 `对面是我蝶` 在 `Battle.redeemCode()` 与 `Duel.grantRoyals()` 里处理双方资源同步。
 
 ---
 
@@ -177,7 +183,8 @@ SG.DuelAPI.actionSchema                  // 统一动作协议 { t, side, type, 
 
 ## 八、已知问题 / 后续计划
 
-- [ ] 对掏模式：本地 2P 分屏 → P2P → 局域网 → 服务器。
+- [x] 对掏模式：本地 2P 分屏 ✅
+- [ ] 对掏模式：P2P → 局域网 → 服务器。
 - [ ] 剧情：第二季（月考风波）剧本。
 - [ ] 更多水稻与绿豆（图鉴已留好数据接口，加一条数据即可）。
 - [ ] 音效可替换为真实采样（当前全部程序化合成）。

@@ -141,7 +141,7 @@
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (SG.UI._modalStack.length) { SG.UI._modalStack[SG.UI._modalStack.length - 1].close(); return; }
-        if (this.current !== 'home' && this.current !== 'battle') { SG.App.go('home'); }
+        if (this.current !== 'home' && this.current !== 'battle' && this.current !== 'duel') { SG.App.go('home'); }
       });
 
       // 全局错误显示

@@ -42,7 +42,7 @@
                 <b>无尽模式</b><span>选 5 种水稻，看能撑到第几波</span>
               </button>
               <button class="menu-btn" data-go="duel">
-                <b>对掏模式</b><span>2P 分屏 · 联机接口预留中</span><em class="tag">开发中</em>
+                <b>对掏模式</b><span>本地 2P 分屏已开放 · P2P / 局域网 / 服务器接口预留</span>
               </button>
               <button class="menu-btn" data-go="bestiary">
                 <b>图鉴</b><span>水稻 / 绿豆 / 机制 / 人物</span>
@@ -84,7 +84,6 @@
         btn.addEventListener('click', () => {
           SG.Audio.init(); SG.Audio.sfx('click');
           const go = btn.dataset.go;
-          if (go === 'duel') { SG.UI.toast('对掏模式还在施工，先看看 UI 占位吧', '#ffd166', 1.6); }
           SG.App.go(go);
         });
       });
