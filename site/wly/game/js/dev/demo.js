@@ -26,7 +26,12 @@
       put('rice_wall', 6, 3);
       put('rice_wave', 5, 4);
       put('rice_sun', 1, 0);
-      if (SG.Store.codes.shennong) put('warrior_rice', 4, 3);
+      put('warrior_rice', 4, 3);
+      put('rice_base', 2, 2);
+      put('rende_shield', 3, 1);
+      put('rice_sky', 5, 2);
+      put('rice_energy', 1, 4);
+      put('rice_big', 7, 4, 1);
       const zs = [
         ['mung_grunt', 0, 780], ['mung_pot', 1, 690], ['mung_ghost', 2, 900],
         ['mung_runner', 3, 840], ['mung_grunt', 4, 720], ['mung_pot', 2, 560],

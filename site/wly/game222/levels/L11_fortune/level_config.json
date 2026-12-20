@@ -1,0 +1,216 @@
+{
+  "id": "L11",
+  "index": 11,
+  "chapter": "第六幕 · 晚自习",
+  "title": "全宇宙富豪大全",
+  "subtitle": "十个银河系",
+  "scene": "classroom",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 5,
+  "hpScale": 1.18,
+  "dmgScale": 1.02,
+  "speedScale": 1.0,
+  "tagline": "《全宇宙富豪大全》第一页：杰合鸟，宇宙第一绿豆生产大户，身价够买下十个银河系。",
+  "brief": "杰合鸟会把绿豆当钱撒：一边撒绿豆小兵，一边用“身价”砸你。\n它的护盾被打破前几乎不掉血，先用高频率攻击刮盾。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner",
+    "mung_shenwei",
+    "mung_giant",
+    "jieheniao"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 175,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": null,
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 78,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 100,
+      "name": "杰合鸟登场",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 128,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 150,
+      "name": "第六波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 172,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_giant",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": {
+    "id": "jieheniao",
+    "name": "杰合鸟",
+    "hp": 9000,
+    "at": 100,
+    "phases": 2
+  },
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 96,
+        "section": "中段"
+      },
+      {
+        "t": 168,
+        "section": "后段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 120,
+    "score": 800
+  },
+  "rareBoss": true
+}

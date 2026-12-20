@@ -39,7 +39,7 @@
             <button class="back-btn" id="enBack">‹ 返回</button>
             <div class="head-titles">
               <h1>无尽模式</h1>
-              <p>福中不会放学。分数每达到 5000，全体绿豆血量 +20%、伤害 +20%。</p>
+              <p>福中不会放学。每 5000 分随机更换特殊机制与背景，每 10000 分随机出现 Boss；分数越高敌人越强。</p>
             </div>
             <div class="head-progress"><b>${rec.score}</b><span>最高分 · ${rec.name}</span></div>
           </header>
@@ -49,12 +49,12 @@
               <div class="pick-tip">提示：先选便宜的产烤鸡水稻，再配输出。全选输出你会死得很快。</div>
             </div>
             <div class="pick-grid" id="pickGrid">
-              ${SG.PLANT_ORDER.concat(SG.Store.codes && SG.Store.codes.shennong ? ['warrior_rice'] : []).map(id => {
+              ${SG.PLANT_ORDER.map(id => {
                 const p = SG.PLANTS[id];
                 return `<button class="pick-card" data-id="${id}">
                   <div class="pick-thumb"><canvas width="160" height="160" data-id="${id}"></canvas></div>
                   <div class="pick-name">${p.name}</div>
-                  <div class="pick-cost">🦃 ${p.cost}</div>
+                  <div class="pick-cost">🦃 ${p.cost} <span class="pick-quality" style="color:${SG.qualityOf(p.quality).color}">${SG.qualityOf(p.quality).name}</span></div>
                   <em class="pick-order"></em>
                 </button>`;
               }).join('')}

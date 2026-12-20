@@ -1,5 +1,6 @@
-﻿/* =========================================================================
- * 神农大战绿豆 · 战斗场景（剧情 / 无尽 共用）
+/* =========================================================================
+ * 神农大战绿豆 · 战斗场景 v2.0
+ * 模式：story / endless / challenge / entertainment（gift chains）/ duel
  * ========================================================================= */
 (function (SG) {
   'use strict';
@@ -16,46 +17,42 @@
     enter(opts) {
       this.opts = opts || {};
       this.destroyed = false;
-      // 关掉其它 DOM 场景层（选关 / 无尽 / 图鉴），否则会盖住战场
       SG.App.showScreen(null);
       this.level = this.opts.level;
       this.mode = this.opts.mode || 'story';
+      this.extra = this.opts.extra || {};
       this.canvas = SG.App.canvas;
       this.ctx = SG.App.ctx;
       this.bgKey = this.level.scene || 'gate';
       this.phase = 'intro';
       this.dialogOpen = false;
-      this.beatTimer = 0;
       this.played = {};
       this.rain = this.level.weather === 'rain';
       this.time = 0;
       this.resultShown = false;
+      this.lineup = (this.opts.lineup && this.opts.lineup.length) ? this.opts.lineup.slice(0, 10) : null;
 
       this.battle = new SG.Battle(this.canvas, {
-        level: this.level,
-        mode: this.mode,
+        level: this.level, mode: this.mode, extra: this.extra, lineup: this.lineup,
         onEnd: (r) => this.onBattleEnd(r),
         onEvent: (e) => this.onBattleEvent(e),
+        onDialogueLog: null,
       });
       if (this.mode === 'endless') {
         this.battle.endless = true;
         this.battle.endlessMult = 1;
       }
       this.battle.paused = true;
+      this.bindInput();
 
-      if (this.mode === 'story' && SG.Store.settings.showGuides) {
-        SG.Store.see && SG.Store.see(this.level.id);
-      }
-
-      // 演出
-      if (this.opts.skipStory || this.mode === 'endless') {
-        this.beginBattle();
+      const needStory = this.mode === 'story' && !this.opts.skipStory;
+      if (needStory) {
+        this.playSection(this.sectionName('intro'), () => this.beginBattle());
       } else {
-        this.playSection(this.sectionName('intro'), (reason) => this.beginBattle());
+        this.beginBattle();
       }
     },
 
-    /** 取配置里约定的剧本段落名（intro/win/lose） */
     sectionName(key) {
       const d = (this.level && this.level.dialog) || {};
       const def = { intro: '开场', win: '胜利', lose: '失败' }[key];
@@ -74,22 +71,19 @@
      * 剧情
      * ================================================================ */
     playSection(name, done) {
-      // 开发用：跳过结算对话，直接看结果弹窗
       if (DEV.get('skipdlg') === '1' && this.phase === 'end') { if (done) done('skip'); return; }
-      const items = SG.Levels.section(this.level, name);
+      const lv = this.level;
+      let items = null;
+      if (lv && lv._script) items = SG.Levels.section(lv, name);
       if (!items || !items.length) { if (done) done('none'); return; }
       this.dialogOpen = true;
       if (this.battle) this.battle.paused = true;
       SG.Dialogue.play(items, {
         bg: this.bgKey,
+        levelId: lv.id, section: name,
         onRain: (on) => { this.rain = on; },
         onEnd: (reason) => {
           this.dialogOpen = false;
-          if (reason === 'skip') {
-            // 跳过时执行段落里的 @battle 标记（保证能进战斗）
-            const hasBattle = items.some(it => it.type === 'dir' && it.name === 'battle');
-            if (!hasBattle && this.phase === 'intro') { if (done) done('skip'); return; }
-          }
           if (done) done(reason);
         },
       });
@@ -99,9 +93,12 @@
       if (this.phase === 'battle') return;
       this.phase = 'battle';
       this.battle.paused = true;
-      // 机制引导 + 情报
-      if (this.mode === 'story' && this.level.mechanic && this.level.mechanic.id !== 'none' && DEV.get('noguide') !== '1') {
+      const lv = this.level;
+      const hasMech = lv.mechanic && lv.mechanic.id !== 'none';
+      if (this.mode === 'story' && hasMech && DEV.get('noguide') !== '1') {
         this.showGuide(false, () => this.startBattle());
+      } else if (this.mode === 'challenge' && DEV.get('noguide') !== '1') {
+        this.startBattle();
       } else {
         this.startBattle();
       }
@@ -116,11 +113,11 @@
       // 开发用：快速触发结算 / 弹窗
       const simTicks = parseInt(DEV.get('sim') || '0', 10) || 0;
       if (simTicks > 0) {
-        for (let i = 0; i < simTicks && this.battle.state === 'playing'; i++) {
-          this.battle.update(1 / 60);
-        }
+        for (let i = 0; i < simTicks && this.battle.state === 'playing'; i++) this.battle.update(1 / 60);
       }
-      if (DEV.get('boss') === '1' && this.battle) { this.battle.spawnZombie('mung_doctor', 2, { hp: 14000, rawHp: true }); }
+      if (DEV.get('boss') === '1' && this.battle) this.battle.spawnZombie('mung_doctor', 2, { hp: 14000, rawHp: true });
+      const bt = DEV.get('bosstype');
+      if (bt && SG.ZOMBIES[bt] && this.battle) { this.battle.spawnZombie(bt, 2, { rawHp: true }); this.battle.challengeBossId = bt; this.battle.bossSpawned = true; this.battle.spawnStop = true; }
       if (DEV.get('win') === '1') setTimeout(() => { if (this.battle && this.battle.state === 'playing') this.battle.win(); }, 700);
       if (DEV.get('lose') === '1') setTimeout(() => { if (this.battle && this.battle.state === 'playing') this.battle.lose(); }, 700);
       if (DEV.get('modal') === 'code') setTimeout(() => this.openCode(), 900);
@@ -130,29 +127,19 @@
 
     showGuide(midBattle, onClose) {
       const m = this.level.mechanic;
+      if (!m) { if (onClose) onClose(); return null; }
       const guide = (m.guide || '').replace(/\n/g, '<br>');
       const enemyList = (this.level.enemies || []).map(id => {
         const z = SG.ZOMBIES[id];
         return z ? `<span class="enemy-chip">${z.short || z.name}</span>` : '';
       }).join('');
       const api = SG.UI.modal({
-        cls: 'guide-modal',
-        ribbon: midBattle ? '战场情报' : '本关机制',
-        title: m.title || '特殊机制',
-        subtitle: m.short || '',
-        html: `
-          <div class="guide-body">
-            <div class="guide-icon">⚡</div>
-            <div class="guide-text">${guide}</div>
-          </div>
-          <div class="guide-enemies">
-            <span class="guide-label">本关敌人</span>
-            ${enemyList || '<span class="enemy-chip">无</span>'}
-          </div>
-        `,
+        cls: 'guide-modal', ribbon: midBattle ? '战场情报' : '本关机制',
+        title: m.title || '特殊机制', subtitle: m.short || '',
+        html: `<div class="guide-body"><div class="guide-icon">⚡</div><div class="guide-text">${guide}</div></div>
+          <div class="guide-enemies"><span class="guide-label">本关敌人</span>${enemyList || '<span class="enemy-chip">无</span>'}</div>`,
         buttons: [{ label: midBattle ? '知道了' : '开始战斗', cls: 'primary', onClick: () => { if (onClose) onClose(); } }],
-        closable: false,
-        width: '560px',
+        closable: false, width: '560px',
       });
       SG.Audio.sfx('magic');
       return api;
@@ -165,26 +152,25 @@
       if (e.type === 'pause') this.openPause();
       else if (e.type === 'openCode') this.openCode();
       else if (e.type === 'mechanic') this.showGuide(true, null);
-      else if (e.type === 'plant') { /* 可埋彩蛋 */ }
     },
 
     openPause() {
       if (this.battle) this.battle.paused = true;
       const s = SG.Store.settings;
       const api = SG.UI.modal({
-        title: '暂停',
-        subtitle: this.level.title,
+        title: '暂停', subtitle: this.level.title,
         html: `
           <div class="pause-list">
             <label class="switch-row"><span>音乐</span><input type="checkbox" id="optMusic" ${s.music ? 'checked' : ''}></label>
             <label class="switch-row"><span>音效</span><input type="checkbox" id="optSfx" ${s.sfx ? 'checked' : ''}></label>
             <label class="switch-row"><span>机制提示</span><input type="checkbox" id="optGuide" ${s.showGuides ? 'checked' : ''}></label>
           </div>
+          ${this.mode === 'duel' ? '<div class="settings-note">对掏模式：P1 用鼠标/1-9，P2 用 A/D 选豆、W/S 选行、空格部署。双方均可暂停/投降。</div>' : ''}
         `,
         buttons: [
           { label: '继续战斗', cls: 'primary', onClick: () => { if (this.battle) this.battle.paused = false; } },
           { label: '重新开始', cls: 'ghost', onClick: () => { this.restart(); } },
-          { label: '投降返回', cls: 'danger', onClick: () => { SG.App.go(this.mode === 'endless' ? 'endless' : 'levels'); } },
+          { label: this.mode === 'duel' ? '投降' : '投降返回', cls: 'danger', onClick: () => { this.surrender(); } },
         ],
         onClose: () => {
           if (this.battle && this.battle.state === 'playing' && !this.dialogOpen) this.battle.paused = false;
@@ -198,29 +184,35 @@
           if (s.music) SG.Audio.music(this.battle && this.battle.level ? this.battle.level.bgm : 'school');
           else SG.Audio.music(null);
         },
-        width: '420px',
-        closable: true,
+        width: '440px', closable: true,
       });
       const m = api.el.querySelector('#optMusic'), sf = api.el.querySelector('#optSfx');
       if (m) m.addEventListener('change', () => { SG.Audio.setMusicEnabled(m.checked); if (!m.checked) SG.Audio.music(null); else SG.Audio.music(this.level.bgm); });
       if (sf) sf.addEventListener('change', () => SG.Audio.setSfxEnabled(sf.checked));
     },
 
+    surrender() {
+      if (this.mode === 'duel') { SG.UI.closeAll(); SG.App.go('modes'); return; }
+      if (this.mode === 'entertainment') {
+        SG.UI.closeAll();
+        this.battle && (this.battle.state = 'lost');
+        this.onBattleEnd({ result: 'lose', score: this.battle ? this.battle.score : 0, kills: this.battle ? this.battle.kills : 0, sun: 0 });
+        return;
+      }
+      SG.UI.closeAll();
+      if (this.mode === 'endless') SG.App.go('endless');
+      else if (this.mode === 'challenge') SG.App.go('challenge');
+      else SG.App.go('levels');
+    },
+
     openCode() {
       if (this.battle) this.battle.paused = true;
-      const api = SG.UI.modal({
-        title: '兑换码',
-        subtitle: '福中的规矩：只要你有章，什么都能进去。',
-        html: `
-          <div class="code-box">
-            <input id="codeInput" class="code-input" placeholder="在这里输入…" maxlength="24" autocomplete="off">
-            <div class="code-msg" id="codeMsg"></div>
-            <div class="code-hint">提示：这里是福中，试试“我是神农666”。</div>
-          </div>
-        `,
+      SG.UI.modal({
+        title: '兑换码', subtitle: '局内输入，本局有效。',
+        html: `<div class="code-box"><input id="codeInput" class="code-input" placeholder="输入兑换码" maxlength="24" autocomplete="off"><div class="code-msg" id="codeMsg"></div></div>`,
         buttons: [
           {
-            label: '兑换', cls: 'primary', close: false,
+            label: '使用', cls: 'primary', close: false,
             onClick: () => {
               const inp = document.getElementById('codeInput');
               const msg = document.getElementById('codeMsg');
@@ -228,34 +220,35 @@
               msg.textContent = r.msg;
               msg.className = 'code-msg ' + (r.ok ? 'ok' : 'bad');
               SG.Audio.sfx(r.ok ? 'magic' : 'error');
-              // 兑换成功后卡片已由 redeemCode 直接加进卡槽，HUD 会自动重排
             },
           },
           { label: '关闭', cls: 'ghost' },
         ],
-        onClose: () => {
-          if (this.battle && this.battle.state === 'playing' && !this.dialogOpen) this.battle.paused = false;
-        },
+        onClose: () => { if (this.battle && this.battle.state === 'playing' && !this.dialogOpen) this.battle.paused = false; },
         width: '440px',
       });
       setTimeout(() => { const i = document.getElementById('codeInput'); if (i) i.focus(); }, 120);
     },
 
     /* ================================================================
-     * 结束
+     * 结算
      * ================================================================ */
     onBattleEnd(res) {
       if (!this.battle || this.destroyed) return;
       if (this.resultShown) return;
       if (this.mode === 'endless') { this.onEndlessEnd(res); return; }
+      if (this.mode === 'challenge') { this.onChallengeEnd(res); return; }
+      if (this.mode === 'entertainment') { this.onEntertainmentEnd(res); return; }
+      if (this.mode === 'duel') { this.onDuelEnd(res); return; }
+      // story
       const cleared = res.result === 'win';
       if (cleared) {
-        SG.Store.markCleared(this.level.id, res.score);
+        const r = SG.Store.markCleared(this.level.id, res.score);
         SG.Audio.sfx('win');
+        if (r && r.seeds) setTimeout(() => SG.UI.toast('首次通关奖励：水稻种子 +' + r.seeds, '#ffd166', 2.2), 600);
       }
       this.phase = 'end';
-      const section = this.sectionName(cleared ? 'win' : 'lose');
-      this.playSection(section, () => this.showResult(res));
+      this.playSection(this.sectionName(cleared ? 'win' : 'lose'), () => this.showResult(res));
     },
 
     showResult(res) {
@@ -276,22 +269,17 @@
           : '王大：明天，叫家长。全部。'}</div>
       `;
       SG.UI.modal({
-        cls: 'result-modal ' + (won ? 'win' : 'lose'),
-        ribbon: won ? '通关' : '战败',
-        icon: won ? '🌾' : '🥶',
-        title: won ? '神农的胜利' : '水稻全军覆没',
-        subtitle: `${lv.chapter || ''} · ${lv.title || ''}`,
-        html,
+        cls: 'result-modal ' + (won ? 'win' : 'lose'), ribbon: won ? '通关' : '战败', icon: won ? '🌾' : '🥶',
+        title: won ? '神农的胜利' : '水稻全军覆没', subtitle: `${lv.chapter || ''} · ${lv.title || ''}`, html,
         buttons: won ? [
-          next ? { label: '下一关', cls: 'primary', onClick: () => SG.App.go('battle', { level: next }) } : null,
+          next ? { label: '下一关', cls: 'primary', onClick: () => SG.App.go('lineup', { level: next, mode: 'story' }) } : null,
           { label: '再打一次', cls: 'ghost', onClick: () => this.restart() },
           { label: '返回选关', cls: 'ghost', onClick: () => SG.App.go('levels') },
         ].filter(Boolean) : [
           { label: '重试', cls: 'primary', onClick: () => this.restart() },
           { label: '返回选关', cls: 'ghost', onClick: () => SG.App.go('levels') },
         ],
-        closable: false,
-        width: '520px',
+        closable: false, width: '520px',
       });
       if (won) this.confetti();
     },
@@ -300,86 +288,257 @@
       const b = this.battle;
       if (!b) return;
       for (let i = 0; i < 60; i++) {
-        b.fx.spawn({
-          x: U.rand(0, SG.W), y: U.rand(-100, 100),
-          vx: U.rand(-60, 60), vy: U.rand(60, 220),
-          life: U.rand(1.2, 2.6), size: U.rand(4, 9),
-          color: U.pick(['#ffd166', '#8ed44f', '#ff8ad8', '#9be7ff', '#fff']),
-          shape: 'square', gravity: 60, drag: .99, spin: U.rand(-6, 6), rot: U.rand(0, 6),
-        });
+        b.fx.spawn({ x: U.rand(0, SG.W), y: U.rand(-100, 100), vx: U.rand(-60, 60), vy: U.rand(60, 220), life: U.rand(1.2, 2.6), size: U.rand(4, 9), color: U.pick(['#ffd166', '#8ed44f', '#ff8ad8', '#9be7ff', '#fff']), shape: 'square', gravity: 60, drag: .99, spin: U.rand(-6, 6), rot: U.rand(0, 6) });
       }
       b.fx.flash('#fff', .3);
     },
 
-    /* ================================================================
-     * 无尽
-     * ================================================================ */
-    onEndlessEnd(res) {
-      this.phase = 'end';
-      const score = this.battle.score;
-      const rec = SG.Store.getRecord();
-      const isNew = score > rec.score;
-      if (isNew) {
-        SG.UI.modal({
-          cls: 'record-modal',
-          ribbon: '新纪录',
-          title: '最强神农',
-          subtitle: `本局得分 ${score}，打破了 ${rec.name} 的 ${rec.score} 分。`,
-          html: `<div class="record-input"><input id="recordName" maxlength="12" placeholder="留下你的名号" value="无名神农"></div>`,
-          buttons: [{
+    /* ---------------- 昵称提交（注册玩家自动使用账号昵称） ---------------- */
+    askName(title, subtitle, onSubmit, onCancel) {
+      const acct = SG.Store.getAccountInfo();
+      if (acct) { onSubmit(acct.name); return; }
+      SG.UI.modal({
+        cls: 'record-modal', ribbon: '排行榜', title, subtitle,
+        html: `<div class="record-input"><input id="recordName" maxlength="12" placeholder="留下你的名号" value="无名神农"></div>
+               <div class="settings-note">注册账号后成绩会自动记入你的昵称，并获得水稻种子。</div>`,
+        buttons: [
+          {
             label: '记入排行榜', cls: 'primary', close: false,
             onClick: () => {
               const inp = document.getElementById('recordName');
               const name = (inp && inp.value.trim()) || '无名神农';
-              SG.Store.setRecord(score, name);
               document.querySelectorAll('.ui-modal-wrap').forEach(w => w.remove());
-              this.showEndlessResult(score, true, name);
+              onSubmit(name);
             },
-          }, {
-            label: '算了', cls: 'ghost', onClick: () => this.showEndlessResult(score, false, ''),
-          }],
-          closable: false, width: '460px',
-        });
+          },
+          { label: '不记了', cls: 'ghost', onClick: () => { if (onCancel) onCancel(); } },
+        ],
+        closable: false, width: '460px',
+      });
+    },
+
+    /* ---------------- 无尽 ---------------- */
+    onEndlessEnd(res) {
+      this.phase = 'end';
+      const score = this.battle.score;
+      const acct = SG.Store.getAccountInfo();
+      let seeds = 0;
+      if (acct) {
+        const before = SG.Store.rankOf('endless', acct.name);
+        SG.Store.submitEndless(acct.name, score);
+        seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
+        this.showEndlessResult(score, acct.name, SG.Store.rankOf('endless', acct.name), before, seeds);
       } else {
-        this.showEndlessResult(score, false, '');
+        this.askName('最强神农', `本局得分 ${score}，留下名号即可记入排行榜。`,
+          (name) => {
+            SG.Store.submitEndless(name, score);
+            this.showEndlessResult(score, name, SG.Store.rankOf('endless', name), 0, 0);
+          },
+          () => this.showEndlessResult(score, '', 0, 0, 0));
       }
     },
 
-    showEndlessResult(score, isNew, name) {
-      const board = SG.Store.loadBoard().slice(0, 5);
+    showEndlessResult(score, name, rank, beforeRank, seeds) {
+      this.resultShown = true;
+      const board = SG.Store.top('endless', 5);
+      const isNewBest = rank > 0 && (beforeRank === 0 || rank < beforeRank);
       const html = `
         <div class="result-stats">
           <div class="stat"><span>本局得分</span><b>${score}</b></div>
-          <div class="stat"><span>最高纪录</span><b>${SG.Store.getRecord().score}</b></div>
-          <div class="stat"><span>波次</span><b>${this.battle ? this.battle.waveIndex : 0}</b></div>
+          <div class="stat"><span>我的名次</span><b>${name && rank ? '#' + rank : '—'}</b></div>
+          <div class="stat"><span>水稻种子</span><b>+${seeds}</b></div>
         </div>
         <div class="mini-board">
-          <div class="mini-board-title">最强神农 · 排行榜</div>
-          ${board.map((b, i) => `<div class="mini-row"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="sc">${b.score}</span></div>`).join('')}
+          <div class="mini-board-title">无尽榜 · TOP 5</div>
+          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="sc">${b.score}</span></div>`).join('')}
         </div>
-        <div class="result-quote">${isNew ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。'}</div>
+        <div class="result-quote">${isNewBest ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。'}</div>
       `;
-      this.resultShown = true;
       SG.UI.modal({
-        cls: 'result-modal lose',
-        ribbon: isNew ? '新纪录' : '记录',
-        icon: '🀄',
-        title: '无尽模式结束',
-        subtitle: '福中不会放学，只会加分。',
-        html,
+        cls: 'result-modal lose', ribbon: isNewBest ? '名次提升' : '记录', icon: '🀄',
+        title: '无尽模式结束', subtitle: '福中不会放学，只会加分。', html,
         buttons: [
           { label: '再来一局', cls: 'primary', onClick: () => SG.App.go('endless') },
           { label: '导出 record.txt', cls: 'ghost', onClick: () => { SG.Store.downloadRecord(); return false; } },
+          { label: '返回首页', cls: 'ghost', onClick: () => SG.App.go('home') },
+        ],
+        closable: false, width: '540px',
+      });
+    },
+
+    /* ---------------- 挑战 ---------------- */
+    onChallengeEnd(res) {
+      this.phase = 'end';
+      const bossId = res.bossId || this.battle.challengeBossId;
+      const bossDef = SG.ZOMBIES[bossId] || {};
+      const bossName = bossDef.short || bossDef.name || 'Boss';
+      if (res.result !== 'win') {
+        this.resultShown = true;
+        SG.UI.modal({
+          cls: 'result-modal lose', ribbon: '挑战失败', icon: '🥶',
+          title: bossName + ' 还在笑', subtitle: '用时 ' + U.timeStr(res.time) + ' · 得分 ' + res.score,
+          html: `<div class="result-quote">${bossName}：就这？</div>`,
+          buttons: [
+            { label: '再挑战', cls: 'primary', onClick: () => this.restart() },
+            { label: '返回挑战列表', cls: 'ghost', onClick: () => SG.App.go('challenge') },
+          ],
+          closable: false, width: '480px',
+        });
+        return;
+      }
+      const time = Math.max(1, Math.round(res.time || this.battle.t));
+      const acct = SG.Store.getAccountInfo();
+      if (acct) {
+        SG.Store.submitChallenge(acct.name, bossId, bossName, time);
+        SG.Store.addSeeds(50, '挑战模式通关');
+        this.showChallengeResult(res, bossName, time, acct.name, 50);
+      } else {
+        this.askName('挑战榜', `用时 ${time} 秒击败 ${bossName}，留下名号记入挑战榜。`,
+          (name) => { SG.Store.submitChallenge(name, bossId, bossName, time); this.showChallengeResult(res, bossName, time, name, 0); },
+          () => this.showChallengeResult(res, bossName, time, '', 0));
+      }
+    },
+
+    showChallengeResult(res, bossName, time, name, seeds) {
+      this.resultShown = true;
+      const board = SG.Store.top('challenge', 5);
+      const html = `
+        <div class="result-stats">
+          <div class="stat"><span>击败</span><b style="font-size:20px">${bossName}</b></div>
+          <div class="stat"><span>用时</span><b>${U.timeStr(time)}</b></div>
+          <div class="stat"><span>种子</span><b>+${seeds}</b></div>
+        </div>
+        <div class="mini-board">
+          <div class="mini-board-title">挑战榜 · TOP 5</div>
+          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="nm" style="flex:0.8;color:rgba(255,243,214,.45)">${b.bossName || ''}</span><span class="sc">${U.timeStr(b.time)}</span></div>`).join('')}
+        </div>
+      `;
+      SG.UI.modal({
+        cls: 'result-modal win', ribbon: '挑战成功', icon: '👑', title: 'Boss 已被击败',
+        subtitle: `挑战模式 · ${bossName}`, html,
+        buttons: [
+          { label: '再来一次', cls: 'primary', onClick: () => this.restart() },
+          { label: '返回挑战列表', cls: 'ghost', onClick: () => SG.App.go('challenge') },
+        ],
+        closable: false, width: '520px',
+      });
+      this.confetti();
+    },
+
+    /* ---------------- 娱乐（礼盒闯关） ---------------- */
+    onEntertainmentEnd(res) {
+      this.phase = 'end';
+      const stage = this.extra.stage || 1;
+      const mode = this.extra.giftMode || 'gift_surprise';
+      const modeDef = (SG.ENTERTAINMENT || []).find(m => m.giftMode === mode) || { name: '礼盒模式' };
+      if (res.result === 'win') {
+        this.resultShown = true;
+        SG.UI.modal({
+          cls: 'result-modal win', ribbon: '闯关成功', icon: '🎁',
+          title: '第 ' + stage + ' 关通过！', subtitle: modeDef.name + ' · 继续挑战下一关',
+          html: `<div class="result-quote">下一关的礼盒会开出什么呢？</div>`,
+          buttons: [
+            { label: '继续下一关', cls: 'primary', onClick: () => this.nextEntertainmentStage(stage + 1) },
+            { label: '见好就收', cls: 'ghost', onClick: () => this.finishEntertainment(stage, mode) },
+          ],
+          closable: false, width: '480px',
+        });
+        this.confetti();
+      } else {
+        this.finishEntertainment(stage - 1, mode);
+      }
+    },
+
+    nextEntertainmentStage(stage) {
+      SG.UI.closeAll();
+      const levels = SG.Levels.list.filter(l => l && l.waves && l.waves.length && l.id);
+      let lv = U.pick(levels);
+      // 复制一份，随关数提高难度
+      const clone = Object.assign({}, lv);
+      clone.hpScale = (lv.hpScale || 1) * (1 + 0.06 * (stage - 1));
+      clone.dmgScale = (lv.dmgScale || 1) * (1 + 0.04 * (stage - 1));
+      SG.App.go('lineup', {
+        level: clone, mode: 'entertainment',
+        extra: { giftMode: this.extra.giftMode, stage },
+        skipStory: true,
+      });
+    },
+
+    finishEntertainment(clearedStages, mode) {
+      if (this.resultShown) return;
+      this.resultShown = true;
+      clearedStages = Math.max(0, clearedStages);
+      const modeDef = (SG.ENTERTAINMENT || []).find(m => m.giftMode === mode) || { name: '礼盒模式' };
+      const acct = SG.Store.getAccountInfo();
+      if (acct) {
+        SG.Store.submitEntertainment(acct.name, mode, modeDef.name, clearedStages);
+        this.showEntertainmentResult(clearedStages, modeDef, acct.name);
+      } else {
+        this.askName('娱乐榜', `闯过 ${clearedStages} 关，留下名号记入娱乐榜。`,
+          (name) => { SG.Store.submitEntertainment(name, mode, modeDef.name, clearedStages); this.showEntertainmentResult(clearedStages, modeDef, name); },
+          () => this.showEntertainmentResult(clearedStages, modeDef, ''));
+      }
+    },
+
+    showEntertainmentResult(stages, modeDef, name) {
+      this.resultShown = true;
+      const board = SG.Store.top('entertainment', 5);
+      this.resultShown = true;
+      SG.UI.modal({
+        cls: 'result-modal lose', ribbon: modeDef.name, icon: '📦',
+        title: '闯关结束', subtitle: '共闯过 ' + stages + ' 关',
+        html: `
+          <div class="result-stats">
+            <div class="stat"><span>闯关数</span><b>${stages}</b></div>
+            <div class="stat"><span>模式</span><b style="font-size:16px">${modeDef.name}</b></div>
+            <div class="stat"><span>名号</span><b style="font-size:16px">${name || '—'}</b></div>
+          </div>
+          <div class="mini-board">
+            <div class="mini-board-title">娱乐榜 · TOP 5</div>
+            ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="nm" style="flex:0.8;color:rgba(255,243,214,.45)">${b.modeName || ''}</span><span class="sc">${b.stages} 关</span></div>`).join('')}
+          </div>
+        `,
+        buttons: [
+          { label: '再来一次', cls: 'primary', onClick: () => SG.App.go('entertainment', { mode: modeDef.giftMode }) },
+          { label: '返回更多模式', cls: 'ghost', onClick: () => SG.App.go('modes') },
           { label: '返回首页', cls: 'ghost', onClick: () => SG.App.go('home') },
         ],
         closable: false, width: '520px',
       });
     },
 
+    /* ---------------- 对掏 ---------------- */
+    onDuelEnd(res) {
+      this.phase = 'end';
+      if (this.resultShown) return;
+      this.resultShown = true;
+      const won = res.result === 'win';
+      const du = res.duel || { p1Base: 0, p2Base: 0 };
+      SG.UI.modal({
+        cls: 'result-modal ' + (won ? 'win' : 'lose'), ribbon: '对掏结算', icon: won ? '🌾' : '🟢',
+        title: won ? 'P1 神农 获胜！' : 'P2 绿豆 获胜！',
+        subtitle: 'P1 基地 ' + Math.max(0, Math.ceil(du.p1Base)) + ' · P2 基地 ' + Math.max(0, Math.ceil(du.p2Base)),
+        html: `<div class="result-quote">${won ? '“冰红茶是信仰！”' : '“你个乐子！”'}</div>`,
+        buttons: [
+          { label: '再来一局', cls: 'primary', onClick: () => this.restart() },
+          { label: '返回对掏菜单', cls: 'ghost', onClick: () => SG.App.go('duel') },
+        ],
+        closable: false, width: '480px',
+      });
+      if (won) this.confetti();
+    },
+
     restart() {
       SG.UI.closeAll();
       SG.Dialogue.hide();
-      SG.App.go('battle', { level: this.level, mode: this.mode, skipStory: true });
+      // 重试 / 再来一次也回到「作战准备 · 自选水稻」，允许调整阵容（跳过已看过的剧情）
+      if (this.mode === 'story' || this.mode === 'challenge' || this.mode === 'entertainment') {
+        SG.App.go('lineup', { level: this.level, mode: this.mode, extra: this.extra, skipStory: true });
+        return;
+      }
+      const opts = { level: this.level, mode: this.mode, extra: this.extra, skipStory: true };
+      if (this.lineup) opts.lineup = this.lineup.slice(0, 10);
+      SG.App.go('battle', opts);
     },
 
     /* ================================================================
@@ -395,8 +554,8 @@
       if (!this.battle) return;
       this.battle.update(dt);
 
-      // 中途剧情
-      if (this.phase === 'battle' && this.battle.state === 'playing' && !this.dialogOpen && DEV.get('nobeat') !== '1') {
+      // 中途剧情（仅剧情模式）
+      if (this.mode === 'story' && this.phase === 'battle' && this.battle.state === 'playing' && !this.dialogOpen && DEV.get('nobeat') !== '1') {
         const beats = (this.level.dialog && this.level.dialog.beats) || [];
         for (let i = 0; i < beats.length; i++) {
           const b = beats[i];
@@ -413,7 +572,7 @@
         }
       }
 
-      // 无尽模式：分数阈值提示
+      // 无尽模式：分数每 5000 提升敌人 20%（机制/Boss 由 Battle.updateEndlessEvents 处理）
       if (this.mode === 'endless' && this.battle && this.battle.state === 'playing') {
         const th = Math.floor(this.battle.score / 5000);
         if (th > (this.endlessTh || 0)) {
@@ -423,15 +582,17 @@
           SG.Audio.sfx('bossRoar');
           this.battle.shake(10);
         }
+        if (this.battle.endlessBossesSpawned > (this.endlessBossNotice || 0)) {
+          this.endlessBossNotice = this.battle.endlessBossesSpawned;
+          SG.UI.banner('Boss 出现！', '无尽模式每 10000 分随机出现一个 Boss');
+        }
       }
     },
 
     render(ctx) {
-      const storyKey = (this.phase === 'intro' || this.dialogOpen) && SG.Dialogue.bg
-        ? SG.Dialogue.bg : this.bgKey;
+      const storyKey = (this.phase === 'intro' || this.dialogOpen) && SG.Dialogue.bg ? SG.Dialogue.bg : this.bgKey;
       if (this.phase === 'intro') {
         SG.Art.drawStoryBg(ctx, storyKey || 'gate', this.time);
-        // 气氛粒子
         ctx.save();
         for (let i = 0; i < 18; i++) {
           const x = (i * 137 + this.time * 12) % SG.W;
@@ -450,39 +611,34 @@
       }
       if (this.battle) this.battle.render();
       if (this.dialogOpen) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(10,8,6,.28)';
-        ctx.fillRect(0, 0, SG.W, SG.H);
-        ctx.restore();
+        ctx.save(); ctx.fillStyle = 'rgba(10,8,6,.28)'; ctx.fillRect(0, 0, SG.W, SG.H); ctx.restore();
       }
     },
 
     /* ================================================================
      * 输入
      * ================================================================ */
-    onPointerDown(e) {
-      if (SG.Dialogue.active) return;
-      if (this.battle) this.battle.onPointerDown(e);
-    },
-    onPointerMove(e) {
-      if (this.battle) this.battle.onPointerMove(e);
-    },
-    onPointerUp(e) {
-      if (this.battle) this.battle.onPointerUp(e);
-    },
+    onPointerDown(e) { if (!SG.Dialogue.active && this.battle) this.battle.onPointerDown(e); },
+    onPointerMove(e) { if (this.battle) this.battle.onPointerMove(e); },
+    onPointerUp(e) { if (this.battle) this.battle.onPointerUp(e); },
     bindInput() {
       if (this._keys) return;
       this._keys = (e) => {
         if (SG.Dialogue.active) return;
         if (!this.battle) return;
+        if (this.battle.mode === 'duel') {
+          if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { e.preventDefault(); this.openPause(); return; }
+          if (this.battle.handleDuelKey(e.key)) { e.preventDefault(); return; }
+        }
         if (e.key === 'Escape') { e.preventDefault(); this.openPause(); return; }
-        const n = parseInt(e.key, 10);
-        if (n >= 1 && n <= 9) {
-          const card = this.battle.cards[n - 1];
+        if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4' || e.key === '5' || e.key === '6' || e.key === '7' || e.key === '8' || e.key === '9') {
+          const page = this.battle.pageInfo || { start: 0, visible: this.battle.cards };
+          const card = this.battle.cards[(page.start || 0) + (parseInt(e.key, 10) - 1)];
           if (card) {
-            if (card.cd > 0 || (card.cost > this.battle.sun && !card.special)) { SG.Audio.sfx('error'); return; }
+            if (card.cd > 0 || card.cost > this.battle.sun) { SG.Audio.sfx('error'); return; }
             this.battle.selectedCard = card;
             this.battle.drag = null;
+            this.battle.selectedTool = null;
             SG.Audio.sfx('click');
           }
         }

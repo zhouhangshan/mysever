@@ -199,6 +199,8 @@
       this.elText.innerHTML = '';
       this.typeSpeed = 42; // 字/秒
       this.renderText();
+      // 配音：若 A/manifest.js（或本地导入清单）中登记了这条台词，则自动播放
+      try { if (SG.Voice) SG.Voice.playFor(this.opts.levelId, this.opts.section, this.idx); } catch (e) { }
     },
 
     setPortrait(ch) {
@@ -286,6 +288,7 @@
       this.line = null;
       this.typing = false;
       this.root.classList.remove('show');
+      try { if (SG.Voice) SG.Voice.stop(); } catch (e) { }
       const cb = this.opts.onEnd;
       const battle = this.opts.onBattle;
       this.opts = {};
@@ -295,6 +298,7 @@
 
     hide() {
       this.active = false;
+      try { if (SG.Voice) SG.Voice.stop(); } catch (e) { }
       if (this.root) this.root.classList.remove('show');
     },
   };

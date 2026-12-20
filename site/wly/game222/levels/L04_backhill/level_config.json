@@ -1,0 +1,154 @@
+{
+  "id": "L04",
+  "index": 4,
+  "chapter": "第二幕 · 福中早餐",
+  "title": "一万零八百亩",
+  "subtitle": "多出来的八百亩，是复读生用脚底板量出来的",
+  "scene": "backhill",
+  "weather": "clear",
+  "bgm": "school",
+  "difficulty": 2,
+  "hpScale": 1.0,
+  "dmgScale": 0.85,
+  "speedScale": 1.0,
+  "tagline": "后山有野猪、有体育器材室，还有历届复读生留下的东西。",
+  "brief": "绿豆亡灵从坟头里爬出来，皮薄但快得离谱。\n注意第 6 列：那里是枯草，绿豆踩上去会更快。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave"
+  ],
+  "startSun": 100,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": {
+    "id": "undead_path",
+    "title": "绿豆亡灵之道",
+    "col": 5,
+    "short": "第 6 列变成枯草色，绿豆移速 +30%",
+    "guide": "后山埋着历届复读生。这一列草枯了，绿豆踩上去会快 30%——\n把城墙修在它右边，别让它们冲进空地。"
+  },
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 26,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 44,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 64,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 86,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 108,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 60,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 60,
+    "score": 220
+  },
+  "rareBoss": true
+}

@@ -169,7 +169,7 @@
                   <p>${(mech.guide || '').replace(/\n/g, '<br>')}</p>
                 </div>` : ''}
               <div class="detail-seeds">
-                <span class="label">可用水稻（${(lv.seeds || []).length}）</span>
+                <span class="label">可用水稻（${(lv.seeds || []).length}）· 进入后自选最多 10 种上阵</span>
                 <div class="seed-list">${seeds}</div>
               </div>
             </div>
@@ -196,7 +196,7 @@
             const skip = api.el.querySelector('#skipStory') && api.el.querySelector('#skipStory').checked;
             SG.Audio.sfx('whistle');
             api.close();
-            SG.App.go('battle', { level: lv, mode: 'story', skipStory: !!skip });
+            SG.App.go('lineup', { level: lv, mode: 'story', skipStory: !!skip });
           } },
         ],
       });

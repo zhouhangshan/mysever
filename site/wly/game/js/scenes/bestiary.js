@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 神农大战绿豆 · 图鉴
  * ========================================================================= */
 (function (SG) {
@@ -12,12 +12,14 @@
     time: 0,
     tab: 'plant',
     q: '',
+    qf: '',
     focus: null,
 
     enter(opts) {
       this.time = 0;
       this.tab = 'plant';
       this.q = '';
+      this.qf = '';
       this.focus = (opts && opts.focus) || null;
       this.build();
       SG.Audio.music('home');
@@ -50,6 +52,7 @@
             <button class="bs-tab" data-tab="mech">特殊机制 <em>${SG.MECH_ORDER.length}</em></button>
             <button class="bs-tab" data-tab="char">人物 <em>${Object.keys(SG.CHARS).length}</em></button>
           </div>
+          <div class="bs-qfilters" id="bsQFilters"></div>
           <div class="bs-grid" id="bsGrid"></div>
           <footer class="levels-foot"><span>数据随版本调整。看到“自封”两个字，请自动打折。</span></footer>
         </div>
@@ -57,6 +60,7 @@
       dom.querySelector('#bsBack').addEventListener('click', () => { SG.Audio.sfx('click'); SG.App.go('home'); });
       dom.querySelectorAll('.bs-tab').forEach(b => b.addEventListener('click', () => {
         this.tab = b.dataset.tab;
+        this.qf = '';
         dom.querySelectorAll('.bs-tab').forEach(x => x.classList.toggle('on', x === b));
         SG.Audio.sfx('click');
         this.renderGrid();
@@ -65,7 +69,20 @@
       inp.addEventListener('input', () => { this.q = inp.value.trim(); this.renderGrid(); });
       dom.classList.add('active');
       this.dom = dom;
+      this.renderQFilters();
       this.renderGrid();
+    },
+
+    renderQFilters() {
+      const box = this.dom.querySelector('#bsQFilters');
+      if (!box) return;
+      let keys = [];
+      if (this.tab === 'plant') keys = SG.PLANT_QUALITY_ORDER.slice();
+      else if (this.tab === 'mung') keys = ['normal', 'elite', 'miniBoss', 'bigBoss', 'special'];
+      if (!keys.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `<button class="qf-chip ${this.qf === '' ? 'on' : ''}" data-q="">全部</button>` +
+        keys.map(q => { const Q = SG.qualityOf(q); return `<button class="qf-chip ${this.qf === q ? 'on' : ''}" data-q="${q}" style="--q:${Q.color}"><i></i>${Q.name}</button>`; }).join('');
+      box.querySelectorAll('.qf-chip').forEach(b => b.addEventListener('click', () => { this.qf = b.dataset.q; this.renderQFilters(); this.renderGrid(); SG.Audio.sfx('click'); }));
     },
 
     entries() {
@@ -74,9 +91,10 @@
           const p = SG.PLANTS[id];
           return {
             id, kind: 'plant', name: p.name, sub: p.tags.join(' · '),
+            quality: p.quality || 'white', qname: SG.qualityOf(p.quality).name,
             hp: p.hp, atk: p.atk ? (p.atk.dmg || 0) : 0,
             interval: p.atk ? p.atk.interval : 0,
-            text: [p.name, p.desc, p.lore, p.tip, p.tags.join('')].join(' '),
+            text: [p.name, p.desc, p.lore, p.tip, p.tags.join(''), SG.qualityOf(p.quality).name].join(' '),
           };
         });
       }
@@ -85,6 +103,7 @@
           const z = SG.ZOMBIES[id];
           return {
             id, kind: 'mung', name: z.short || z.name, sub: z.tags.join(' · '),
+            quality: z.zclass || 'normal', qname: SG.qualityOf(z.zclass || 'normal').name,
             hp: z.hp, atk: z.dmg, interval: z.eatInterval, text: [z.name, z.short, z.desc, z.lore, z.tags.join('')].join(' '),
           };
         });
@@ -105,7 +124,7 @@
       const grid = this.dom.querySelector('#bsGrid');
       if (!grid) return;
       const q = this.q.toLowerCase();
-      const list = this.entries().filter(e => !q || e.text.toLowerCase().includes(q));
+      const list = this.entries().filter(e => (!q || e.text.toLowerCase().includes(q)) && (!this.qf || e.quality === this.qf));
       if (!list.length) {
         grid.innerHTML = `<div class="bs-empty">没有找到「${this.q}」。这不代表它不存在，只代表封蓝没写进去。</div>`;
         return;
@@ -113,6 +132,7 @@
       grid.innerHTML = list.map(e => `
         <button class="bs-card kind-${e.kind}" data-kind="${e.kind}" data-id="${e.id}">
           <div class="bs-thumb"><canvas width="200" height="200" data-kind="${e.kind}" data-id="${e.id}"></canvas></div>
+          ${e.qname ? `<em class="q-tag" style="--q:${SG.qualityOf(e.quality).color}">${e.qname}</em>` : ''}
           <div class="bs-name">${e.name}</div>
           <div class="bs-sub">${e.sub || ''}</div>
           ${e.kind === 'plant' ? `<div class="bs-stat"><span>HP ${e.hp}</span><span>${e.atk ? '攻 ' + e.atk : '无攻击'}</span></div>` : ''}
@@ -191,18 +211,20 @@
       let html = '', title = '', sub = '';
       if (kind === 'plant') {
         const p = SG.PLANTS[id];
-        title = p.name; sub = p.tags.join(' · ');
+        title = p.name; sub = p.tags.join(' · ') + ' · ' + SG.qualityOf(p.quality).name + '品质';
+        const atkLabel = p.atk ? (p.atk.dmg != null ? p.atk.dmg : ({ produce: '产烤鸡', gift: '随机变形', purify: '感化', harvest: '丰收', base: '增益', shield: '护盾', disease: '染病', bank: '返利', charm: '策反' }[p.atk.kind] || '特殊')) : '—';
+        const intLabel = p.atk && p.atk.interval ? (p.atk.interval + 's') : '—';
         html = `
           <div class="dex-art"><canvas width="260" height="260" data-kind="plant" data-id="${id}"></canvas></div>
           <div class="dex-info">
             <div class="dex-quote">${p.desc}</div>
             <div class="dex-stats">
               <div class="dex-stat"><span>生命</span><b>${p.hp}</b></div>
-              <div class="dex-stat"><span>攻击</span><b>${p.atk ? (p.atk.dmg || '范围') : '—'}</b></div>
-              <div class="dex-stat"><span>攻速</span><b>${p.atk ? p.atk.interval + 's' : '—'}</b></div>
+              <div class="dex-stat"><span>攻击</span><b>${atkLabel}</b></div>
+              <div class="dex-stat"><span>攻速</span><b>${intLabel}</b></div>
               <div class="dex-stat"><span>烤鸡</span><b>${p.cost}</b></div>
               <div class="dex-stat"><span>冷却</span><b>${p.cd}s</b></div>
-              <div class="dex-stat"><span>类型</span><b>${p.tags[0] || '—'}</b></div>
+              <div class="dex-stat"><span>品质</span><b>${SG.qualityOf(p.quality).name}</b></div>
             </div>
             ${p.skill ? `<div class="dex-skill"><span class="skill-badge">冰红茶技能</span><b>${p.skill.name}</b><p>${p.skill.desc}</p></div>` : ''}
             <div class="dex-lore"><span class="lore-label">背景故事</span><p>${p.lore}</p></div>
@@ -210,7 +232,7 @@
           </div>`;
       } else if (kind === 'mung') {
         const z = SG.ZOMBIES[id];
-        title = z.short || z.name; sub = z.tags.join(' · ');
+        title = z.short || z.name; sub = z.tags.join(' · ') + ' · ' + SG.qualityOf(z.zclass || 'normal').name;
         html = `
           <div class="dex-art"><canvas width="300" height="260" data-kind="mung" data-id="${id}"></canvas></div>
           <div class="dex-info">
@@ -221,7 +243,7 @@
               <div class="dex-stat"><span>移速</span><b>${z.speed}</b></div>
               <div class="dex-stat"><span>啃食</span><b>${z.eatInterval}s</b></div>
               <div class="dex-stat"><span>分数</span><b>${z.score}</b></div>
-              <div class="dex-stat"><span>类型</span><b>${z.tags[0] || '—'}</b></div>
+              <div class="dex-stat"><span>品质</span><b style="color:${SG.qualityOf(z.zclass || 'normal').color}">${SG.qualityOf(z.zclass || 'normal').name}</b></div>
             </div>
             <div class="dex-skill"><span class="skill-badge">特性</span><b>${z.tags.join(' / ')}</b><p>${z.desc}</p></div>
             <div class="dex-lore"><span class="lore-label">背景故事</span><p>${z.lore}</p></div>

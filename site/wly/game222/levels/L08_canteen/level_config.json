@@ -1,0 +1,196 @@
+{
+  "id": "L08",
+  "index": 8,
+  "chapter": "第五幕 · 食堂风云",
+  "title": "水稻与绿豆的战争",
+  "subtitle": "你个乐子！",
+  "scene": "canteen",
+  "weather": "clear",
+  "bgm": "tense",
+  "difficulty": 4,
+  "hpScale": 1.2,
+  "dmgScale": 1.05,
+  "speedScale": 1.0,
+  "tagline": "杰合鸟端着一碗绿豆粥，站在食堂中央：哟，这不是种水稻的吗？",
+  "brief": "神威绿豆出场自带猪叫。它虚化的 3 秒里免伤，但野猪推车照样能送它走。\n它会让整行水稻“红温”——攻速 +200%，但红温两次的水稻会直接烧死。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot",
+    "mung_ghost",
+    "mung_runner",
+    "mung_shenwei"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine",
+    "mung_lobber",
+    "rice_wave",
+    "rice_spear",
+    "rice_sun",
+    "boar_rider",
+    "rice_gundam"
+  ],
+  "startSun": 125,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": null,
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 56,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 84,
+      "name": "神威绿豆来了",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 106,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 128,
+      "name": "第五波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_runner",
+          "n": 3,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 150,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 4,
+          "row": "random"
+        },
+        {
+          "z": "mung_shenwei",
+          "n": 1,
+          "row": "random"
+        },
+        {
+          "z": "mung_ghost",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 80,
+        "section": "中段"
+      },
+      {
+        "t": 140,
+        "section": "后段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 80,
+    "score": 420
+  },
+  "rareBoss": true
+}

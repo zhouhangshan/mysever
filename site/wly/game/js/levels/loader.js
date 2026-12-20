@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
  * 神农大战绿豆 · 关卡加载 & opera.dj 剧本解析
  * - 优先使用 js/levels/manifest.js 内嵌数据（file:// 双击可用）
  * - 若通过 http 打开，会尝试 fetch 真实文件（热改剧本立即生效）
@@ -123,7 +123,7 @@
       scene: U_pick(scenes), weather: 'clear', bgm: 'tense',
       difficulty: 5, hpScale: 1, dmgScale: 1, speedScale: 1,
       tagline: '福中不会放学。',
-      brief: '敌人随分数变强。分数每达到 5000，全体绿豆血量 +20%，伤害 +20%。',
+      brief: '敌人随分数变强：每 5000 分全体绿豆血量、伤害 +20%，随机更换特殊机制与背景；每 10000 分随机出现一个 Boss。',
       enemies: ['mung_grunt', 'mung_pot', 'mung_ghost', 'mung_runner', 'mung_shenwei'],
       seeds, startSun: 175, sunFirst: 4, sunInterval: 8, sunValue: 25,
       mechanic: { id: 'none' },

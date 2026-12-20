@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
  * 神农大战绿豆 · 核心工具
  * 全局命名空间 SG，所有模块挂在 SG 下（file:// 不支持 ES Module，故用经典脚本）
  * ========================================================================= */
@@ -247,8 +247,8 @@ window.SG = window.SG || {};
 
   /* ------------------------------ 战场网格 ------------------------------ */
   SG.GRID = {
-    cols: 9, rows: 5,
-    x: 210, y: 112, cw: 106, ch: 104,
+    cols: 10, rows: 5,
+    x: 210, y: 112, cw: 95, ch: 104,
     get w() { return this.cols * this.cw; },
     get h() { return this.rows * this.ch; },
     get right() { return this.x + this.w; },
@@ -279,6 +279,39 @@ window.SG = window.SG || {};
     blue: '#3a7bd5',
     cream: '#fff7e6',
     sky: '#9fd8f0',
+  };
+
+  /* ------------------------------ 品质体系 ------------------------------ */
+  // 水稻：白 / 绿 / 蓝 / 紫 / 金 / 彩；绿豆：普通 / 精英 / 小 Boss / 大 Boss
+  SG.QUALITY = {
+    white:  { key: 'white',  name: '白色',  color: '#f2f2f2', glow: 'rgba(255,255,255,.55)', rank: 0 },
+    green:  { key: 'green',  name: '绿色',  color: '#7ad04a', glow: 'rgba(122,208,74,.55)',  rank: 1 },
+    blue:   { key: 'blue',   name: '蓝色',  color: '#5bb8ff', glow: 'rgba(91,184,255,.55)',  rank: 2 },
+    purple: { key: 'purple', name: '紫色',  color: '#b680ff', glow: 'rgba(182,128,255,.55)', rank: 3 },
+    gold:   { key: 'gold',   name: '金色',  color: '#ffd24a', glow: 'rgba(255,210,74,.65)',  rank: 4 },
+    rainbow:{ key: 'rainbow',name: '彩色',  color: '#ff8ad8', glow: 'rgba(255,255,255,.8)',  rank: 5 },
+    // 僵尸分类
+    normal: { key: 'normal', name: '普通',  color: '#d7e6c9', glow: 'rgba(200,230,170,.4)', rank: 0 },
+    elite:  { key: 'elite',  name: '精英',  color: '#ffb03a', glow: 'rgba(255,176,58,.65)',  rank: 1 },
+    miniBoss:{ key: 'miniBoss', name: '小 Boss', color: '#ff7a5c', glow: 'rgba(255,122,92,.7)', rank: 2 },
+    bigBoss:{ key: 'bigBoss', name: '大 Boss', color: '#e8453c', glow: 'rgba(232,69,60,.8)',  rank: 3 },
+    special:{ key: 'special', name: '彩蛋',  color: '#ff9ecb', glow: 'rgba(255,158,203,.6)', rank: 0 },
+  };
+  SG.qualityOf = (q) => SG.QUALITY[q] || SG.QUALITY.white;
+  SG.esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  // 控制效果四档：普通 100% / 精英 50% / 小 Boss 25% / 大 Boss 0%
+  SG.U.esc = SG.esc;
+  SG.controlFactor = function (z) {
+    if (!z) return 1;
+    const c = z.zclass || z.cls || (z.def && z.def.zclass) || 'normal';
+    if (c === 'bigBoss') return 0;
+    if (c === 'miniBoss') return 0.25;
+    if (c === 'elite') return 0.5;
+    return 1;
   };
 
   /* ------------------------------ 事件总线 ------------------------------ */

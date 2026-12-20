@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
  * 神农大战绿豆 · 入口 / 场景管理 / 主循环
  * ========================================================================= */
 (function (SG) {
@@ -22,9 +22,12 @@
 
       SG.Store.loadSettings();
       SG.Store.loadProgress();
-      SG.Store.loadCodes();
       SG.Store.loadBoard();
       SG.Store.loadDex();
+      SG.Store.loadAccounts();
+      SG.Store.loadLineups();
+      this.daily = SG.Store.claimDaily();
+      if (SG.Store.tryLoadRecordFile) { try { SG.Store.tryLoadRecordFile(); } catch (e) { } }
 
       const s = SG.Store.settings;
       SG.Audio.setSfxEnabled(s.sfx);
@@ -55,9 +58,6 @@
       const log = SG.DEBUG ? console.log : null;
       await SG.Levels.load(log);
 
-      // 排行榜：从服务器 record.txt 同步共享榜单
-      await SG.Store.fetchBoard();
-
       // 预生成程序化立绘
       this.preRender();
 
@@ -80,14 +80,25 @@
       // 开发用：直接进入某个界面 / 关卡（用于截图与调试）
       const q = new URLSearchParams(location.search);
       if (q.get('screen')) this.go(q.get('screen'));
-      if (q.get('codes') === '1') { SG.Store.unlockCode('shennong'); SG.Store.unlockCode('mung'); }
+      if (q.get('register')) { try { const nm = q.get('register'); if (!SG.Store.isRegistered(nm)) SG.Store.register(nm, 'x'); else SG.Store.login(nm, 'x'); this.go('home'); } catch (e) { } }
+      if (q.get('challenge')) {
+        const c = SG.getChallenge(q.get('challenge'));
+        if (c) this.go('battle', { level: c, mode: 'challenge', skipStory: true, extra: { challengeBoss: c.bossId } });
+      }
+      if (q.get('ent')) {
+        this.go('battle', {
+          level: SG.Levels.list[0], mode: 'entertainment', skipStory: true,
+          extra: { giftMode: q.get('ent') === 'prank' ? 'gift_prank' : 'gift_surprise', stage: 1 },
+        });
+      }
       if (q.get('level')) {
         const lv = SG.Levels.get(q.get('level'));
         if (lv) {
-          this.go('battle', { level: lv, mode: 'story', skipStory: q.get('story') !== '1' });
-          if (q.get('demo') === '1' && SG.Demo) SG.Demo.fill(this.scene);
+          if (q.get('lineup') === '1') this.go('lineup', { level: lv, mode: 'story', skipStory: q.get('story') !== '1' });
+          else this.go('battle', { level: lv, mode: 'story', skipStory: q.get('story') !== '1' });
         }
       }
+      if (q.get('demo') === '1' && SG.Demo && this.scene && this.scene.battle) SG.Demo.fill(this.scene);
       this.last = performance.now();
       requestAnimationFrame(ts => this.loop(ts));
     },
@@ -141,7 +152,7 @@
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (SG.UI._modalStack.length) { SG.UI._modalStack[SG.UI._modalStack.length - 1].close(); return; }
-        if (this.current !== 'home' && this.current !== 'battle' && this.current !== 'duel') { SG.App.go('home'); }
+        if (this.current !== 'home' && this.current !== 'battle') { SG.App.go('home'); }
       });
 
       // 全局错误显示
@@ -162,7 +173,7 @@
     },
 
     showScreen(name) {
-      ['home', 'levels', 'bestiary', 'endless', 'duel'].forEach(n => {
+      ['home', 'levels', 'bestiary', 'endless', 'duel', 'modes', 'challenge', 'entertainment', 'voice', 'lineup'].forEach(n => {
         const d = document.getElementById('scene-' + n);
         if (d) d.classList.toggle('active', n === name);
       });
@@ -195,7 +206,7 @@
       if (this.scene) {
         try {
           this.scene.update(dt);
-          this.scene.render(ctx);
+          if (this.scene.render) this.scene.render(ctx);
         } catch (e) {
           this.showError(e.message, e.stack ? e.stack.split('\n')[1] : '', 0);
           console.error(e);

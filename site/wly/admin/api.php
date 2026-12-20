@@ -290,6 +290,184 @@ function wipe_wly(): array
     return ['deleted' => $deleted, 'bytes' => $bytes];
 }
 
+// 纯 PHP 兜底解析 ZIP（不依赖 zip 扩展）：返回 [name => string|null]（null 表示目录）
+function zip_read_entries(string $file): array
+{
+    $fp = @fopen($file, 'rb');
+    if (!$fp) {
+        throw new RuntimeException('无法读取文件');
+    }
+    $size = filesize($file);
+    // 从尾部查找 End of Central Directory（0x06054b50），最多回退 65535+22 字节
+    $tailLen = min($size, 65557);
+    fseek($fp, $size - $tailLen);
+    $tail = fread($fp, $tailLen);
+    $eocd = strrpos($tail, "PK\x05\x06");
+    if ($eocd === false) {
+        fclose($fp);
+        throw new RuntimeException('不是有效的 ZIP 文件');
+    }
+    $meta = unpack('vdisk/vcdDisk/vdiskEntries/ventries/VcdSize/VcdOffset', substr($tail, $eocd + 4, 16));
+    if ($meta === false) {
+        fclose($fp);
+        throw new RuntimeException('ZIP 目录损坏');
+    }
+    $entries = [];
+    $cdEnd = ($size - $tailLen) + $eocd;
+    $pos = $meta['cdOffset'];
+    for ($i = 0; $i < $meta['entries']; $i++) {
+        if ($pos + 46 > $cdEnd) {
+            break;
+        }
+        fseek($fp, $pos);
+        $h = fread($fp, 46);
+        if ($h === false || strlen($h) < 46 || substr($h, 0, 4) !== "PK\x01\x02") {
+            throw new RuntimeException('ZIP 目录损坏');
+        }
+        $c = unpack('vflags/vmethod/vmtime/vmdate/Vcrc/VcSize/VuSize/vnameLen/vextraLen/vcommentLen/vdisk/vinAttr/VoutAttr/VlocalOffset', substr($h, 8, 38));
+        $name = fread($fp, $c['nameLen']);
+        fseek($fp, $c['extraLen'] + $c['commentLen'], SEEK_CUR);
+        if ($name === false) {
+            break;
+        }
+        // 通用标志位 0x800：名称为 UTF-8；否则可能是 GBK（Windows 中文打包）
+        if (($c['flags'] & 0x800) === 0 && function_exists('mb_check_encoding')) {
+            if (!mb_check_encoding($name, 'UTF-8')) {
+                $conv = @mb_convert_encoding($name, 'UTF-8', 'GBK');
+                if (is_string($conv)) {
+                    $name = $conv;
+                }
+            }
+        }
+        $entries[] = ['name' => $name] + $c;
+        $pos += 46 + $c['nameLen'] + $c['extraLen'] + $c['commentLen'];
+    }
+    fclose($fp);
+    return [$entries, $meta];
+}
+
+// 解压 ZIP：优先 ZipArchive，缺失扩展时纯 PHP 实现；同时把 Windows 反斜杠转为目录分隔符
+function zip_extract_all(string $zipAbs, string $dstAbs): int
+{
+    if (class_exists('ZipArchive')) {
+        $zip = new ZipArchive();
+        if ($zip->open($zipAbs) !== true) {
+            throw new RuntimeException('无法打开 ZIP 文件');
+        }
+        $count = 0;
+        // 逐条解压，自行规范化名称（反斜杠 / 越界 / 绝对路径）
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $raw = $zip->getNameIndex($i);
+            if ($raw === false) {
+                continue;
+            }
+            $rel = str_replace('\\', '/', $raw);
+            $rel = ltrim($rel, '/');
+            if ($rel === '' || preg_match('#(^|/)\.\.(/|$)#', $rel)) {
+                continue;
+            }
+            $target = $dstAbs . '/' . $rel;
+            $real = realpath(dirname($target));
+            if ($real !== false && !str_starts_with($real, $dstAbs)) {
+                continue;
+            }
+            if (str_ends_with($rel, '/')) {
+                @mkdir($target, 0755, true);
+                continue;
+            }
+            @mkdir(dirname($target), 0755, true);
+            $data = $zip->getFromIndex($i);
+            if ($data === false) {
+                continue;
+            }
+            if (@file_put_contents($target, $data) !== false) {
+                $count++;
+            }
+        }
+        $zip->close();
+        return $count;
+    }
+    // 无 zip 扩展：纯 PHP 解析（支持 stored/deflate，不支持加密、ZIP64）
+    [$entries, $meta] = zip_read_entries($zipAbs);
+    $fp = fopen($zipAbs, 'rb');
+    if (!$fp) {
+        throw new RuntimeException('无法读取 ZIP 文件');
+    }
+    $count = 0;
+    foreach ($entries as $e) {
+        $rel = str_replace('\\', '/', $e['name']);
+        $rel = ltrim($rel, '/');
+        if ($rel === '' || preg_match('#(^|/)\.\.(/|$)#', $rel)) {
+            continue;
+        }
+        $target = $dstAbs . '/' . $rel;
+        $real = realpath(dirname($target));
+        if ($real !== false && !str_starts_with($real, $dstAbs)) {
+            continue;
+        }
+        if (str_ends_with($rel, '/')) {
+            @mkdir($target, 0755, true);
+            continue;
+        }
+        @mkdir(dirname($target), 0755, true);
+        fseek($fp, $e['localOffset']);
+        $lh = fread($fp, 30);
+        if ($lh === false || strlen($lh) < 30 || substr($lh, 0, 4) !== "PK\x03\x04") {
+            continue;
+        }
+        $l = unpack('vflags/vmethod/vmtime/vmdate/Vcrc/VcSize/VuSize/vnameLen/vextraLen', substr($lh, 6, 26));
+        fseek($fp, $l['nameLen'] + $l['extraLen'], SEEK_CUR);
+        $data = $l['cSize'] > 0 ? fread($fp, $l['cSize']) : '';
+        if ($data === false) {
+            continue;
+        }
+        if ($l['method'] === 8) {
+            $data = @gzinflate($data);
+            if ($data === false) {
+                continue;
+            }
+        } elseif ($l['method'] !== 0) {
+            continue;
+        }
+        if (@file_put_contents($target, $data) !== false) {
+            $count++;
+        }
+    }
+    fclose($fp);
+    return $count;
+}
+
+// 纯 PHP 生成 ZIP（stored 方式，不依赖 zip 扩展）；$files 为 [归档内相对路径 => 内容]
+function zip_write_stored(string $zipAbs, array $files): void
+{
+    $out = '';
+    $central = '';
+    $now = getdate();
+    $dosTime = (($now['hours'] & 0x1F) << 11) | (($now['minutes'] & 0x3F) << 5) | (($now['seconds'] >> 1) & 0x1F);
+    $dosDate = ((max(1980, $now['year']) - 1980) << 9) | ($now['mon'] << 5) | $now['mday'];
+    foreach ($files as $rel => $data) {
+        $rel = str_replace('\\', '/', (string)$rel);
+        $rel = ltrim($rel, '/');
+        if ($rel === '' || preg_match('#(^|/)\.\.(/|$)#', $rel)) {
+            continue;
+        }
+        $data = (string)$data;
+        $size = strlen($data);
+        $crc = crc32($data);
+        $offset = strlen($out);
+        $local = pack('VvvvvvVVVvv', 0x04034b50, 20, 0x800, 0, $dosTime, $dosDate, $crc, $size, $size, strlen($rel), 0);
+        $out .= $local . $rel . $data;
+        $central .= pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 20, 20, 0x800, 0, $dosTime, $dosDate, $crc, $size, $size,
+            strlen($rel), 0, 0, 0, 0, 0, $offset) . $rel;
+    }
+    $cdOffset = strlen($out);
+    $out .= $central;
+    $out .= pack('VvvvvVVv', 0x06054b50, 0, 0, count($files), count($files), strlen($central), $cdOffset, 0);
+    if (@file_put_contents($zipAbs, $out) === false) {
+        throw new RuntimeException('无法写入 ZIP 文件');
+    }
+}
+
 // 记录失败尝试
 function fail_paths(): array
 {
@@ -779,14 +957,7 @@ switch ($action) {
         $result = ['extracted' => 0, 'errors' => []];
         try {
             if ($ext === 'zip') {
-                $zip = new ZipArchive();
-                $openRes = $zip->open($abs);
-                if ($openRes !== true) {
-                    throw new RuntimeException('无法打开 ZIP 文件（错误码：' . $openRes . '）');
-                }
-                $zip->extractTo($dstAbs);
-                $result['extracted'] = $zip->numFiles;
-                $zip->close();
+                $result['extracted'] = zip_extract_all($abs, $dstAbs);
             } elseif (in_array($ext, ['gz', 'tgz', 'tar'], true) || str_ends_with($abs, '.tar.gz')) {
                 $phar = new PharData($abs);
                 $phar->extractTo($dstAbs, null, true);
@@ -825,10 +996,15 @@ switch ($action) {
         }
         $added = 0;
         $errors = [];
+        // 无 zip 扩展时用纯 PHP 写入（stored 方式，兼容所有解压工具）
+        $useFallback = !class_exists('ZipArchive');
+        $fbData = [];
         try {
-            $zip = new ZipArchive();
-            if ($zip->open($zipAbs, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-                throw new RuntimeException('无法创建 ZIP 文件');
+            if (!$useFallback) {
+                $zip = new ZipArchive();
+                if ($zip->open($zipAbs, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                    throw new RuntimeException('无法创建 ZIP 文件');
+                }
             }
             foreach ($srcPaths as $p) {
                 try {
@@ -839,7 +1015,40 @@ switch ($action) {
                         $errors[] = $rel . '：不存在';
                         continue;
                     }
-                    if (is_link($abs) || is_file($abs)) {
+                    if ($useFallback) {
+                        if (is_link($abs) || is_file($abs)) {
+                            $fbData[$rel] = @file_get_contents($abs);
+                            if ($fbData[$rel] !== false) {
+                                $added++;
+                            } else {
+                                $errors[] = $rel . '：读取失败';
+                            }
+                        } elseif (is_dir($abs)) {
+                            $stack = [$abs];
+                            while ($stack) {
+                                $cur = array_pop($stack);
+                                $items = @scandir($cur);
+                                if ($items === false) continue;
+                                foreach ($items as $it) {
+                                    if ($it === '.' || $it === '..') continue;
+                                    $child = $cur . '/' . $it;
+                                    if (is_link($child)) continue;
+                                    if (is_dir($child)) {
+                                        $stack[] = $child;
+                                    } else {
+                                        $childRel = substr($child, strlen(WLY_ROOT) + 1);
+                                        $data = @file_get_contents($child);
+                                        if ($data === false) {
+                                            $errors[] = $childRel . '：读取失败';
+                                            continue;
+                                        }
+                                        $fbData[$childRel] = $data;
+                                        $added++;
+                                    }
+                                }
+                            }
+                        }
+                    } elseif (is_link($abs) || is_file($abs)) {
                         $zip->addFile($abs, $rel);
                         $added++;
                     } elseif (is_dir($abs)) {
@@ -866,7 +1075,11 @@ switch ($action) {
                     $errors[] = (string)$p . '：' . $e->getMessage();
                 }
             }
-            $zip->close();
+            if ($useFallback) {
+                zip_write_stored($zipAbs, $fbData);
+            } else {
+                $zip->close();
+            }
             if ($added === 0 && !$errors) {
                 @unlink($zipAbs);
                 jout(['ok' => false, 'msg' => '没有可压缩的文件'], 400);
