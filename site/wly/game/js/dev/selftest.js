@@ -35,6 +35,7 @@
         ['lineup', () => this.testLineup()],
         ['storage', () => this.testStorage()],
         ['voice', () => this.testVoice()],
+        ['v111', () => this.testV111()],
         ['levels', () => this.testLevels()],
         ['render', () => this.testRender()],
         ['flow', async () => this.testFlow()],
@@ -537,6 +538,10 @@
       be.score = 10000;
       be.updateEndlessEvents();
       this.check('无尽 10000 分：随机 Boss 出现', be.bosses.length >= 1 && be.bosses.length >= 1 || be.zombies.some(z => z.boss), 'bosses=' + be.bosses.length);
+      // 无尽选卡上限 10 种
+      const end10Seeds = SG.PLANT_ORDER.slice(0, 10);
+      const end10 = this.makeBattle(SG.Levels.makeEndless(end10Seeds), 'endless');
+      this.check('无尽模式可带 10 种水稻上阵', end10.cards.length === 10 && end10.cards.map(c => c.id).join(',') === end10Seeds.join(','), 'cards=' + end10.cards.length);
 
       // 挑战
       this.check('挑战配置 6 个', SG.CHALLENGES.length === 6, SG.CHALLENGES.map(c => c.id).join(','));
@@ -649,7 +654,7 @@
       const rec = S.getRecord();
       this.check('无尽最高分兼容 getRecord()', rec.score >= 1500, 'score=' + rec.score);
       const txt = S.exportRecord();
-      this.check('record.txt 导出包含三类榜单', txt.includes('[无尽榜]') && txt.includes('[挑战榜]') && txt.includes('[娱乐榜]') && txt.includes('seeds='), 'len=' + txt.length);
+      this.check('record.txt 导出为 v3 全服格式（按 Boss 分榜）', txt.includes('version=3') && txt.includes('[无尽榜]') && txt.includes('[挑战榜]') && txt.includes('[娱乐榜]') && txt.includes('| cheche |') && txt.includes('best_score='), 'len=' + txt.length);
       S.logout();
       this.check('登出后账号为空 / 游客无种子', S.account === null && S.getSeeds() === 0, 'ok');
       S.login(nick, 'whatever');
@@ -673,7 +678,89 @@
       this.check('配音清单导入 + 按 key 解析', n === 1 && V.src('L01', '开场', 0) === 'A/audio/test.mp3', 'n=' + n);
       V.clearLocal();
       this.check('清空本地配音清单', V.src('L01', '开场', 0) === null, 'ok');
-      this.check('公告板有两版且含两栏', SG.ANNOUNCEMENTS.length >= 2 && SG.ANNOUNCEMENTS.every(a => a.sections.length === 2 && a.sections[0].title === '新增角色' && a.sections[1].title === '问题修复及更新'), 'versions=' + SG.ANNOUNCEMENTS.map(a => a.version).join(','));
+      this.check('公告板版本正确且含两栏', SG.ANNOUNCEMENTS.length >= 3 && SG.ANNOUNCEMENTS[0].version === 'V1.1.1' && SG.ANNOUNCEMENTS[1].version === 'V1.1' && !SG.ANNOUNCEMENTS.some(a => /^v?2\.0$/i.test(a.version)) && SG.ANNOUNCEMENTS.every(a => a.sections.length === 2 && a.sections[0].title === '新增角色' && a.sections[1].title === '问题修复及更新'), 'versions=' + SG.ANNOUNCEMENTS.map(a => a.version).join(','));
+      const annText = JSON.stringify(SG.ANNOUNCEMENTS);
+      this.check('公告中不出现密码/兑换码', !annText.includes('shennong') && !/助我！！！|我是神农666|我是绿豆666|豆角！！！|对面是我蝶/.test(annText), 'clean');
+    },
+
+    /* ------------------------------ v1.1.1 修复回归 ------------------------------ */
+    testV111() {
+      this.log.push('[10.5] v1.1.1 修复回归（小推车 / 电能机枪 / 百草枯拖拽 / 挑战分榜 / 全服格式）');
+      // --- 小推车：接近就触发并立刻清空该行（车后 / 已越线也死）---
+      try {
+        const b = this.testBattle();
+        const z = b.spawnZombie('mung_grunt', 2, { x: 230 });
+        for (let i = 0; i < 12; i++) b.update(1 / 30);
+        this.check('小推车：绿豆接近推车位置即提前触发并清空该行', b.carts[2].used === true && z.dead === true && b.state === 'playing', 'used=' + b.carts[2].used + ' dead=' + z.dead + ' state=' + b.state);
+        const b2 = this.testBattle();
+        const z2 = b2.spawnZombie('mung_runner', 1, { x: 96 });
+        for (let i = 0; i < 14; i++) b2.update(1 / 30);
+        this.check('小推车：已越过底线的绿豆也会被触发后立刻秒杀，不再误判失败', z2.dead === true && b2.state === 'playing' && b2.carts[1].used === true, 'dead=' + z2.dead + ' state=' + b2.state + ' used=' + b2.carts[1].used);
+      } catch (e) { this.fail('cartFix', e.message); }
+
+      // --- 电能机枪：上中下三行都能电到 ---
+      try {
+        const b = this.testBattle();
+        const za = b.spawnZombie('mung_grunt', 1, { x: 500 });
+        const zm = b.spawnZombie('mung_grunt', 2, { x: 500 });
+        const zb = b.spawnZombie('mung_grunt', 3, { x: 500 });
+        b.addBullet({ x: 450, y: SG.GRID.cy(2) - 18, vx: 300, vy: 0, row: 2, dmg: 1, type: 'energy', projType: 'energy', pierce: 9999, hits: [], zapT: 0, zapDmg: 50, zapInterval: .15, zapRadius: 1.5, ownerP: null, fromPlant: null, energy: true });
+        b.updateBullets(1 / 30);
+        this.check('电能机枪水稻：所在行及上一行、下一行都会被电击', za.hp < za.maxHp && zm.hp < zm.maxHp && zb.hp < zb.maxHp, [za.hp, zm.hp, zb.hp].join('/'));
+      } catch (e) { this.fail('energyFix', e.message); }
+
+      // --- 百草枯：图标 + 拖动使用 ---
+      try {
+        const b = this.testBattle();
+        const p = b.placePlant('rice_shooter', 3, 2, { free: true });
+        SG.HUD.layout(b);
+        const h = b.hotspots.find(x => x.type === 'shovel');
+        b.pointerPos = (e) => ({ x: e.x, y: e.y });
+        b.pointer = { x: h.x + 2, y: h.y + 2 };
+        b.onPointerDown({ x: h.x + 2, y: h.y + 2 });
+        const dragOk = b.drag && b.drag.kind === 'herbicide';
+        b.onPointerMove({ x: p.cx, y: p.cy });
+        b.onPointerUp({ x: p.cx, y: p.cy });
+        this.check('百草枯：可直接从 HUD 拖到水稻上使用', dragOk && !b.plantAt(3, 2), 'drag=' + (b.drag ? b.drag.kind : 'n/a') + ' plant=' + !!b.plantAt(3, 2));
+        this.check('百草枯图标已绘制', typeof SG.HUD.drawHerbicideIcon === 'function' && (() => { const cv = document.createElement('canvas'); cv.width = 80; cv.height = 80; SG.HUD.drawHerbicideIcon(cv.getContext('2d'), 40, 40, 1, 0, true); return true; })(), 'ok');
+        // 单击仍可切换铲子模式
+        b.selectedTool = null;
+        b.onPointerDown({ x: h.x + 2, y: h.y + 2 });
+        b.onPointerUp({ x: h.x + 2, y: h.y + 2 });
+        this.check('百草枯：单击仍可进入铲子模式', b.selectedTool === 'shovel', 'mode=' + b.selectedTool);
+      } catch (e) { this.fail('herbicideFix', e.message); }
+
+      // --- 挑战榜分 Boss + 全服 record 解析 ---
+      try {
+        const sample = [
+          'version=3', 'best_score=156666', 'best_name=张三', 'best_date=2026-12-22', '',
+          '[无尽榜]', '1. 张三 | 156666 | 2026-12-22 | ', '2. 王打 | 0 |  | 初始最低记录', '',
+          '[挑战榜]',
+          '1. 张三 | cheche | 车车菌 | 66 | 2026-12-22 | ',
+          '2. 王打 | cheche | 车车菌 | 86400 |  | 初始最低记录',
+          '3. 王打 | shenwei_big | 神威大绿豆 | 86400 |  | 初始最低记录', '',
+          '[娱乐榜]', '1. 王打 | all | 全部 | 0 |  | 初始最低记录',
+        ].join('\n');
+        SG.Store.applyRecordText(sample);
+        const S = SG.Store;
+        Over: {
+          // 补齐 6 个 Boss 的王打初始分榜
+          const bosses = SG.CHALLENGES.map(c => c.bossId);
+          this.check('挑战榜：每个 Boss 都有独立分榜（王打初始记录补齐）', bosses.every(id => S.challengeBoard(id).some(e => e.name === '王打' && e.time === 86400)) && bosses.length === 6, 'bosses=' + bosses.length);
+          this.check('全服 record.txt：张三无尽 156666 / 2026-12-22', S.top('endless', 1)[0].name === '张三' && S.top('endless', 1)[0].score === 156666 && S.top('endless', 1)[0].date === '2026-12-22', JSON.stringify(S.top('endless', 1)[0]));
+          this.check('挑战分榜：张三只在车车菌分榜、排名第 1', S.challengeBoard('cheche', 1)[0].name === '张三' && S.challengeBoard('shenwei_big', 1)[0].name === '王打', 'ok');
+          S.submitChallenge('张三', 'shenwei_big', '神威大绿豆', 120);
+          this.check('同一玩家在不同 Boss 分榜可分别拥有记录', S.challengeBoard('cheche', 1)[0].name === '张三' && S.challengeBoard('shenwei_big', 1)[0].name === '张三' && S.challengeRank('cheche', '张三') === 1 && S.challengeRank('shenwei_big', '张三') === 1, 'ok');
+          S.submitChallenge('张三', 'cheche', '车车菌', 40);
+          S.submitChallenge('张三', 'cheche', '车车菌', 50);
+          this.check('同一 Boss 同名只保留最快', S.challengeBoard('cheche', 1)[0].time === 40, 't=' + S.challengeBoard('cheche', 1)[0].time);
+          S.submitEndless('无名神农', 777);
+          this.check('游客默认昵称“无名神农”可入榜', S.top('endless', 50).some(e => e.name === '无名神农' && e.score === 777), 'ok');
+          const txt = S.exportRecord();
+          const back = S.parseRecord(txt);
+          this.check('record.txt 可往返解析（6 Boss 分榜）', back.challenge.length >= 7 && back.challenge.some(e => e.boss === 'cheche' && e.name === '张三') && back.endless[0].name === '张三', 'challenge=' + back.challenge.length);
+        }
+      } catch (e) { this.fail('boardFix', e.message); }
     },
 
     /* ------------------------------ 关卡模拟 ------------------------------ */
@@ -833,6 +920,33 @@
           await wait(100);
           this.check('娱乐结算弹窗（闯关数）', !!document.querySelector('.result-modal'), 'ok');
           SG.UI.closeAll();
+          // 游客 + 投降也计入无尽榜
+          SG.Store.logout();
+          scene.extra = { giftMode: 'gift_surprise', stage: 3 };
+          scene.mode = 'endless'; scene.battle.mode = 'endless'; scene.battle.state = 'playing'; scene.battle.score = 4321;
+          scene.resultShown = false;
+          scene.surrender();
+          await wait(250);
+          const gModal = document.querySelector('.result-modal');
+          this.check('无尽模式点击投降也按当前分数进入无尽榜', !!gModal && SG.Store.top('endless', 50).some(e => e.name === '无名神农' && e.score === 4321), 'modal=' + !!gModal);
+          const loginBtn1 = Array.from(document.querySelectorAll('.ui-modal .ui-btn')).some(b => b.textContent.indexOf('登录账号') >= 0);
+          this.check('游客结算默认“无名神农”，不弹手动昵称输入框', !!gModal && loginBtn1 && !document.querySelector('.record-input') && document.querySelector('.ui-modal').textContent.indexOf('无名神农') >= 0, 'loginBtn=' + loginBtn1);
+          SG.UI.closeAll();
+          // 结算页登录注册 → 成绩归到自己名下
+          scene.resultShown = false;
+          scene.showEndlessResult(4321, '无名神农', SG.Store.rankOf('endless', '无名神农'), 0, 0, true);
+          await wait(60);
+          const lb = Array.from(document.querySelectorAll('.ui-modal .ui-btn')).find(b => b.textContent.indexOf('登录账号') >= 0);
+          if (lb) { lb.click(); await wait(100); }
+          const claimNick = '归属测试员';
+          if (SG.Store.accounts && SG.Store.accounts[claimNick]) { delete SG.Store.accounts[claimNick]; SG.Store.saveAccounts(); }
+          const nInp = document.querySelector('#acctName'), pInp = document.querySelector('#acctPass');
+          if (nInp && pInp) { nInp.value = claimNick; pInp.value = '123456'; const rb = document.querySelector('#acctRegister'); if (rb) rb.click(); }
+          await wait(600);
+          this.check('结算页登录/注册后成绩归属到账号昵称', !!(SG.Store.account && SG.Store.account.name === claimNick) && SG.Store.top('endless', 50).some(e => e.name === claimNick && e.score === 4321), 'top=' + SG.Store.top('endless', 3).map(e => e.name + ':' + e.score).join(','));
+          SG.UI.closeAll();
+          SG.Store.logout();
+          SG.Store.login('自测神农', 'x');
         }
         SG.Dialogue.hide();
       } catch (e) { this.fail('flow', e.message + '\n' + (e.stack || '').split('\n').slice(0, 3).join('\n')); }

@@ -151,7 +151,7 @@
         // 作战准备阶段带进来的自选阵容：最多 10 种
         list = ids.slice(0, 10);
       } else if (this.mode === 'endless') {
-        list = (lv.seeds && lv.seeds.length) ? lv.seeds.slice() : SG.PLANT_ORDER.slice(0, 5);
+        list = (lv.seeds && lv.seeds.length) ? lv.seeds.slice() : SG.PLANT_ORDER.slice(0, 10);
       } else if (lv.seeds && lv.seeds.length) {
         list = lv.seeds.slice();
       } else {
@@ -1322,7 +1322,7 @@
             let zapped = 0;
             for (const z of this.zombies) {
               if (z.dead || z.charm || z.isEgg) continue;
-              if (Math.abs(z.x - b.x) <= R && Math.abs(z.y - (b.y + 20)) <= G.ch * 1.3) {
+              if (Math.abs(z.x - b.x) <= R && Math.abs(z.row - b.row) <= 1) {
                 this.damageZombie(z, (b.zapDmg || 18) * (b.ownerP ? this.plantDamage(b.ownerP) : 1), { fromPlant: b.ownerP, silent: zapped > 2 });
                 if (zapped < 2) this.fx.spark(z.x, z.y - 40, '#7ff6ff');
                 zapped++;
@@ -1872,7 +1872,13 @@
       if (!cart || cart.used) return;
       cart.used = true;
       cart.launching = true;
-      cart.vx = 760;
+      cart.vx = 820;
+      cart.x = CART_X - 24;
+      // 立即清空该行（含已经越过推车位置 / 底线的绿豆）；之后播放野猪冲刺动画
+      this.zombies.forEach(z => {
+        if (z.dead || z.charm || z.row !== row || z.isEgg) return;
+        this.damageZombie(z, 999999, { boar: true, ignoreInvuln: true, silent: false });
+      });
       this.audio.sfx('boar');
       this.toast('野猪出栏！一行清空', '#ffcf8a', 1.6);
       this.shake(6);
@@ -1884,7 +1890,7 @@
         c.x += c.vx * dt;
         if (this.fx.parts.length < SG.device.maxParticles - 10) this.fx.dust(c.x - 20, G.cy(c.row) + 34, 'rgba(160,140,110,.55)');
         this.zombies.forEach(z => {
-          if (z.dead || z.row !== c.row) return;
+          if (z.dead || z.charm || z.row !== c.row) return;
           if (Math.abs(z.x - c.x) < 60) {
             this.damageZombie(z, 99999, { boar: true, ignoreInvuln: true, silent: false });
           }
@@ -2471,17 +2477,22 @@
         }
         return;
       }
-      // 失败：僵尸进屋（野猪推车判定有宽限：发射中的推车不会再判负）
+      // 小推车：提前在绿豆接近推车位置时触发（不是等它越过底线）。
+      // launchCart 会立刻清空该行（包括已经走到车后方的绿豆），再播放野猪冲刺动画。
       for (const z of this.zombies) {
-        if (z.dead || z.charm) continue;
+        if (z.dead || z.charm || z.isEgg) continue;
+        if (z.x <= CART_X + 55) {
+          const cart = this.carts[z.row];
+          if (cart && !cart.used) this.launchCart(z.row);
+        }
+      }
+      // 失败：真正越过底线且该行已无可用推车（也不在冲刺中）才判负
+      for (const z of this.zombies) {
+        if (z.dead || z.charm || z.isEgg) continue;
         if (z.x < HOUSE_X) {
           const cart = this.carts[z.row];
-          if (cart && !cart.used && !cart.launching) {
-            this.launchCart(z.row);
-            // 推车已发射，给一点时间清场
-            break;
-          }
-          if (cart && cart.launching) continue; // 推车正在冲，给它时间
+          if (cart && !cart.used) { this.launchCart(z.row); continue; }
+          if (cart && cart.launching) continue;
           this.lose();
           return;
         }
@@ -2944,6 +2955,21 @@
           D.text(ctx, '放下触发技能', p.cx, p.cy - 66, { size: 13, align: 'center', color: '#ffe08a', stroke: 'rgba(0,0,0,.7)', strokeW: 4 });
         }
         ctx.restore();
+      } else if (d.kind === 'herbicide') {
+        ctx.save();
+        ctx.globalAlpha = .95;
+        if (SG.HUD && SG.HUD.drawHerbicideIcon) SG.HUD.drawHerbicideIcon(ctx, d.x, d.y - 6, 1.05, this.realT, true);
+        const cell = this.cellUnder(d.x, d.y);
+        const pp = cell ? this.plantsAt(cell.col, cell.row) : [];
+        if (pp.length) {
+          const p = pp.find(q => q.layer === 'main') || pp[0];
+          ctx.beginPath(); ctx.arc(p.cx, p.cy, 46, 0, 7);
+          ctx.strokeStyle = '#cde8a0'; ctx.lineWidth = 3;
+          ctx.setLineDash([7, 6]); ctx.lineDashOffset = -this.realT * 40; ctx.stroke();
+          ctx.setLineDash([]);
+          D.text(ctx, '松手清除 ' + p.def.name, p.cx, p.cy - 62, { size: 13, align: 'center', color: '#d8ffb0', stroke: 'rgba(0,0,0,.7)', strokeW: 4 });
+        }
+        ctx.restore();
       }
     }
 
@@ -3017,7 +3043,8 @@
           }
           if (h.type === 'buyTea') { this.buyTea(); return; }
           if (h.type === 'shovel') {
-            this.selectedTool = this.selectedTool === 'shovel' ? null : 'shovel';
+            // 百草枯：可直接拖到植物上（像放置水稻一样）；单击也能进入铲子模式
+            this.drag = { kind: 'herbicide', x, y, moved: false, sx: x, sy: y };
             this.selectedCard = null;
             this.audio.sfx('click');
             return;
@@ -3096,6 +3123,13 @@
       const { x, y } = this.pointerPos(e);
       const d = this.drag;
       this.drag = null;
+      if (d.kind === 'herbicide' && !d.moved) {
+        // 单击：切换百草枯点击模式
+        this.selectedTool = this.selectedTool === 'shovel' ? null : 'shovel';
+        this.selectedCard = null;
+        this.audio.sfx(this.selectedTool ? 'pop' : 'click');
+        return;
+      }
       if (!d.moved) return;
       if (d.kind === 'plant') {
         const cell = this.cellUnder(x, y);
@@ -3104,6 +3138,14 @@
         const p = this.plantAtPointer(x, y);
         if (p) this.useTeaOnPlant(p);
         else this.toast('冰红茶要拖到水稻身上', '#ffd166', 1.2);
+      } else if (d.kind === 'herbicide') {
+        const cell = this.cellUnder(x, y);
+        if (cell) {
+          const ok = this.shovelAt(cell.col, cell.row);
+          if (ok) this.selectedTool = null;
+        } else {
+          this.toast('把百草枯拖到要清除的水稻上', '#cde8a0', 1.2);
+        }
       }
     }
 

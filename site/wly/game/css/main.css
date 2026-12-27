@@ -1119,3 +1119,15 @@ canvas.thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
   .lineup-pool { grid-template-columns: repeat(6, 1fr); }
   .lineup-slots { gap: 4px; }
 }
+
+
+/* v1.1.1 移动端：禁止字体自动放大 / 保证根容器严格铺满视觉视口 */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overscroll-behavior: none; }
+#app { width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+
+
+/* v1.1.1：挑战榜按 Boss 细分 */
+.board-boss-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 2px 0 10px; padding: 8px 10px; background: rgba(0,0,0,.2); border-radius: 9px; }
+.board-boss-label { font-size: 11px; color: rgba(255,243,214,.45); margin-right: 4px; }
+.board-tab.small { font-size: 11px; padding: 4px 10px; }

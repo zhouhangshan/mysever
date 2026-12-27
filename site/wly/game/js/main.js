@@ -26,8 +26,23 @@
       SG.Store.loadDex();
       SG.Store.loadAccounts();
       SG.Store.loadLineups();
-      this.daily = SG.Store.claimDaily();
-      if (SG.Store.tryLoadRecordFile) { try { SG.Store.tryLoadRecordFile(); } catch (e) { } }
+      this.daily = null;
+      // v1.1.1：通过 http(s) 访问时先尝试全服同步（record.txt + 账号数据）；file:// 离线则走本地存档
+      const isSelfTest = /[?&]selftest=1/.test(location.search);
+      let remoteOK = false;
+      if (!isSelfTest) { try { remoteOK = await SG.Store.remoteInit(); } catch (e) { remoteOK = false; } }
+      if (!remoteOK) {
+        this.daily = SG.Store.claimDaily();
+        if (SG.Store.tryLoadRecordFile) { try { SG.Store.tryLoadRecordFile(); } catch (e) { } }
+      } else {
+        // 全服轮询：他人提交后的新榜单 / 新账号名会在主页自动刷新
+        setInterval(() => {
+          SG.Store.remoteRefreshState().then(ok => {
+            if (!ok) return;
+            if (this.current === 'home' && SG.Scenes.home && SG.Scenes.home.build) { try { SG.Scenes.home.build(); } catch (e) { } }
+          });
+        }, 20000);
+      }
 
       const s = SG.Store.settings;
       SG.Audio.setSfxEnabled(s.sfx);
@@ -62,7 +77,11 @@
       this.preRender();
 
       this.resize();
-      window.addEventListener('resize', () => this.resize());
+      const refit = () => { this.resize(); setTimeout(() => this.resize(), 120); setTimeout(() => this.resize(), 520); };
+      window.addEventListener('resize', refit);
+      window.addEventListener('orientationchange', refit);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
+      setTimeout(refit, 450);
       this.bind();
 
       // 关闭 loading
@@ -80,7 +99,7 @@
       // 开发用：直接进入某个界面 / 关卡（用于截图与调试）
       const q = new URLSearchParams(location.search);
       if (q.get('screen')) this.go(q.get('screen'));
-      if (q.get('register')) { try { const nm = q.get('register'); if (!SG.Store.isRegistered(nm)) SG.Store.register(nm, 'x'); else SG.Store.login(nm, 'x'); this.go('home'); } catch (e) { } }
+      if (q.get('register')) { (async () => { try { const nm = q.get('register'); if (SG.Store.remote) { await SG.Store.remoteRegister(nm, '123456'); } else if (!SG.Store.isRegistered(nm)) SG.Store.register(nm, 'x'); else SG.Store.login(nm, 'x'); this.go('home'); } catch (e) { } })(); }
       if (q.get('challenge')) {
         const c = SG.getChallenge(q.get('challenge'));
         if (c) this.go('battle', { level: c, mode: 'challenge', skipStory: true, extra: { challengeBoss: c.bossId } });
@@ -111,20 +130,24 @@
     },
 
     resize() {
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const s = Math.min(vw / SG.W, vh / SG.H);
+      const vv = window.visualViewport;
+      const vw = Math.max(1, (vv && vv.width) || window.innerWidth || 1);
+      const vh = Math.max(1, (vv && vv.height) || window.innerHeight || 1);
+      const s = Math.max(.1, Math.min(vw / SG.W, vh / SG.H));
       this.scale = s;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      this.dpr = dpr;
       const stage = document.getElementById('stage');
       if (stage) stage.style.transform = `translate(-50%,-50%) scale(${s})`;
-      const cw = Math.round(SG.W * s * dpr), ch = Math.round(SG.H * s * dpr);
+      // 关键修复（v1.1.1）：canvas 的 CSS 尺寸必须保持 1280×720（由 #stage 统一缩放 s）。
+      // 之前这里把 CSS 宽高也乘了 s → 被 #stage 再缩一次（s²），手机横屏就缩成四分之一小画面。
+      let dpr = Math.min(2, window.devicePixelRatio || 1);
+      let cw = Math.round(SG.W * s * dpr), ch = Math.round(SG.H * s * dpr);
+      const maxPixels = 2600000; // 限制 backing store 像素数，避免高分辨率手机过热掉帧
+      if (cw * ch > maxPixels) { const k = Math.sqrt(maxPixels / (cw * ch)); dpr *= k; cw = Math.round(SG.W * s * dpr); ch = Math.round(SG.H * s * dpr); }
       if (this.canvas.width !== cw || this.canvas.height !== ch) {
-        this.canvas.width = cw;
-        this.canvas.height = ch;
+        this.canvas.width = cw; this.canvas.height = ch;
       }
-      this.canvas.style.width = (SG.W * s) + 'px';
-      this.canvas.style.height = (SG.H * s) + 'px';
+      this.canvas.style.width = SG.W + 'px';
+      this.canvas.style.height = SG.H + 'px';
       this.ctx.setTransform(cw / SG.W, 0, 0, ch / SG.H, 0, 0);
       this.ctx.imageSmoothingEnabled = true;
     },

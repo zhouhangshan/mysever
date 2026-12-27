@@ -90,7 +90,7 @@
       const c = SG.getChallenge(id);
       if (!c) return;
       const def = SG.ZOMBIES[c.bossId] || {};
-      const list = SG.Store.top('challenge', 20).filter(b => b.boss === c.bossId || b.boss === def.name || b.boss === '全部');
+      const list = SG.Store.challengeBoard(c.bossId, 50);
       const best = list[0];
       const me = SG.Store.account ? SG.Store.account.name : '';
       const my = list.find(b => b.name === me);

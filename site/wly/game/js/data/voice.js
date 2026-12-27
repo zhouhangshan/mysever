@@ -17,9 +17,22 @@
     _lines: null,
 
     init() {
-      // A/manifest.js 以 window.SG_VOICE 暴露
+      // A/manifest.js 以 window.SG_VOICE 暴露（voice.php 录完会自动重写此文件）
       this.globalMap = this.normalize(window.SG_VOICE || {});
       try { this.localMap = this.normalize(SG.Store.loadVoice() || {}); } catch (e) { this.localMap = {}; }
+      this.refreshRemote();
+    },
+
+    /** 网页模式：读取 voice.php 写入的 A/voice_manifest.json（新录音不用改 JS 也能生效） */
+    async refreshRemote() {
+      try {
+        if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
+        const res = await fetch('A/voice_manifest.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return false;
+        const j = await res.json();
+        if (j && typeof j === 'object') { this.globalMap = Object.assign({}, this.globalMap, this.normalize(j)); this._lines = null; return true; }
+      } catch (e) { }
+      return false;
     },
 
     normalize(raw) {

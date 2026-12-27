@@ -20,6 +20,7 @@
       this.esc_ = e;
       this.build();
       SG.App.showScreen('voice');
+      if (SG.Voice && SG.Voice.refreshRemote) SG.Voice.refreshRemote().then(ok => { if (ok && SG.App.current === 'voice') this.build(); });
       SG.Audio.music('school');
     },
     exit() { SG.Voice.stop(); if (this.dom) this.dom.classList.remove('active'); },
@@ -149,6 +150,7 @@
             <label class="ui-btn ghost">导入 JSON 清单<input type="file" id="voiceImport" accept=".json,application/json" hidden></label>
             <button class="ui-btn ghost" id="voiceTemplate">下载空白模板</button>
             <button class="ui-btn danger" id="voiceClear">清空本地导入</button>
+            <a class="ui-btn primary" href="voice.php" target="_blank" rel="noopener" style="text-decoration:none">🎙 打开配音员录音页 voice.php ↗</a>
           </span>
         </div>
         <div class="settings-note">JSON 清单格式：<code>{"L01|开场|0":"A/audio/L01_开场_0.mp3"}</code>。导入后保存在本机 localStorage，可覆盖 A/manifest.js。修改 A 文件夹后刷新页面即可。</div>

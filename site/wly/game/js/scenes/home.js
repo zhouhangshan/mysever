@@ -9,8 +9,8 @@
 
   /* ---------------- 共享 UI：榜单 / 种子 / 商店 / 公告 ---------------- */
   const e = SG.esc;
-  SG.UI.boardRows = function (type, n, me) {
-    const list = SG.Store.top(type, n || 10);
+  SG.UI.boardRows = function (type, n, me, bossId) {
+    const list = (type === 'challenge' && bossId) ? SG.Store.challengeBoard(bossId, n || 10) : SG.Store.top(type, n || 10);
     if (!list.length) return '<div class="board-empty">暂无记录</div>';
     return list.map((b, i) => {
       let right = '', note = '';
@@ -29,25 +29,47 @@
 
   SG.UI.openBoard = function (type) {
     type = type || 'endless';
+    let bossSel = (SG.CHALLENGES && SG.CHALLENGES[0]) ? SG.CHALLENGES[0].bossId : 'all';
     const api = SG.UI.modal({
-      cls: 'board-modal', ribbon: '排行榜', title: '福中风云榜', subtitle: '无尽榜 / 挑战榜 / 娱乐榜 各自独立，仅展示前 10 名',
+      cls: 'board-modal', ribbon: '排行榜', title: '福中风云榜', subtitle: '无尽榜 / 挑战榜（按 Boss 细分）/ 娱乐榜 · 仅展示前 10 名',
       html: `<div class="board-tabs" id="boardTabs">
           <button class="board-tab ${type === 'endless' ? 'on' : ''}" data-t="endless">无尽榜</button>
           <button class="board-tab ${type === 'challenge' ? 'on' : ''}" data-t="challenge">挑战榜</button>
           <button class="board-tab ${type === 'entertainment' ? 'on' : ''}" data-t="entertainment">娱乐榜</button>
         </div>
+        <div class="board-boss-tabs" id="boardBossTabs" style="display:none"></div>
         <div class="board-body" id="boardBody"></div>
-        <div class="board-foot">初始记录：王打 · 最低记录线。同名玩家合并，只保留最佳成绩及日期。</div>`,
-      buttons: [{ label: '关闭', cls: 'ghost' }], width: '640px',
+        <div class="board-foot">${SG.Store.remote ? '🌐 全服同步中 · 数据源：服务器 record.txt' : '本地记录 · 通过网页(HTTP)访问并与 api.php 连通时才会全服同步'} · 初始记录：王打 · 同名玩家合并保留最佳 · 挑战榜按 Boss 分为 6 个分榜。</div>`,
+      buttons: [{ label: '关闭', cls: 'ghost' }], width: '660px',
     });
     const me = SG.Store.account ? SG.Store.account.name : '';
     const paint = (t) => {
+      api.el.querySelectorAll('.board-tab[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+      const bossBox = api.el.querySelector('#boardBossTabs');
+      if (t === 'challenge') {
+        bossBox.style.display = 'flex';
+        bossBox.innerHTML = '<span class="board-boss-label">选择 Boss：</span>' + (SG.CHALLENGES || []).map(c => `<button class="board-tab small ${c.bossId === bossSel ? 'on' : ''}" data-b="${e(c.bossId)}">${e(c.title)}</button>`).join('');
+      } else { bossBox.style.display = 'none'; bossBox.innerHTML = ''; }
       const body = api.el.querySelector('#boardBody');
-      body.innerHTML = SG.UI.boardRows(t, 10, me);
-      api.el.querySelectorAll('.board-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+      body.innerHTML = SG.UI.boardRows(t, 10, me, t === 'challenge' ? bossSel : null);
     };
     paint(type);
-    api.el.querySelectorAll('.board-tab').forEach(b => b.addEventListener('click', () => paint(b.dataset.t)));
+    api.el.querySelector('#boardTabs').addEventListener('click', (ev) => { const b = ev.target.closest('.board-tab[data-t]'); if (b) paint(b.dataset.t); });
+    api.el.querySelector('#boardBossTabs').addEventListener('click', (ev) => { const b = ev.target.closest('.board-tab[data-b]'); if (b) { bossSel = b.dataset.b; paint('challenge'); } });
+  };
+
+  /** 结算页 / 账号提示用：弹出登录注册框，成功后回调昵称 */
+  SG.UI.loginPrompt = function (onSuccess) {
+    const api = SG.UI.modal({
+      cls: 'settings-modal', ribbon: '登录 · 归属成绩', title: '登录或注册账号', icon: '👤',
+      subtitle: '登录后，成绩会自动记入账号昵称并同步全服，还能领取种子奖励。',
+      html: SG.UI.accountHtml(), buttons: [{ label: '关闭', cls: 'ghost' }], width: '520px',
+    });
+    SG.UI.bindAccountForm(api.el, () => {
+      api.close();
+      const a = SG.Store.getAccountInfo();
+      if (a && onSuccess) onSuccess(a.name);
+    });
   };
 
   SG.UI.showDaily = function (d) {
@@ -152,24 +174,24 @@
         <div class="account-avatar">${e((a.name || '神')[0])}</div>
         <div class="account-info">
           <div class="account-name">${e(a.name)}</div>
-          <div class="account-sub">已登录 · 水稻种子 <b class="gold">${a.seeds || 0}</b></div>
+          <div class="account-sub">已登录 · 水稻种子 <b class="gold">${a.seeds || 0}</b>${SG.Store.remote ? ' · 🌐 全服同步' : ' · 💾 本地'}</div>
         </div>
         <button class="ui-btn ghost" id="logoutBtn">退出登录</button>
       </div>
-      <div class="settings-note">同名玩家只保留最佳成绩；昵称已注册，别人无法重复注册。密码无需记牢，登录时随意填写即可。</div>`;
+      <div class="settings-note">已登录：成绩、种子、账号已与全服同步（其他设备登录同一账号即可看到）。同名玩家只保留最佳成绩；昵称已被注册，别人无法重复注册。</div>`;
     }
     return `<div class="account-form">
       <div class="account-form-title">注册 / 登录</div>
       <div class="account-form-row">
         <input id="acctName" class="ui-input" maxlength="12" placeholder="昵称（1~12 个字）" autocomplete="off">
-        <input id="acctPass" class="ui-input" type="password" placeholder="密码（任意，不用真的记）" autocomplete="new-password">
+        <input id="acctPass" class="ui-input" type="password" placeholder="密码（至少4位，登录要用）" autocomplete="new-password">
       </div>
       <div class="account-form-btns">
         <button class="ui-btn primary" id="acctRegister">注册新账号</button>
         <button class="ui-btn ghost" id="acctLogin">登录已有账号</button>
       </div>
       <div class="account-msg" id="acctMsg"></div>
-      <div class="settings-note">账号只保存在本机；不需要真正的密码。注册后首次通关剧情 +180 种子，并可在首页右上角看到种子。</div>
+      <div class="settings-note">${SG.Store.remote ? '全服账号：登录后账号、种子与排行榜在所有设备共享；请记住昵称与密码。游客成绩默认记为“无名神农”。' : '离线本机账号：账号只保存在本机。注册后首次通关剧情 +180 种子，并可在首页右上角看到种子。'}</div>
     </div>`;
   };
 
@@ -180,18 +202,21 @@
     const reg = root.querySelector('#acctRegister');
     const login = root.querySelector('#acctLogin');
     const out = root.querySelector('#logoutBtn');
-    if (reg) reg.addEventListener('click', () => {
-      const r = SG.Store.register(nameInput.value, passInput.value);
+    const doAuth = async (kind) => {
+      if (!nameInput) return;
+      if (msg) { msg.textContent = kind === 'register' ? '正在注册…' : '正在登录…'; msg.className = 'account-msg'; }
+      const r = SG.Store.remote
+        ? (kind === 'register' ? await SG.Store.remoteRegister(nameInput.value, passInput.value) : await SG.Store.remoteLogin(nameInput.value, passInput.value))
+        : (kind === 'register' ? SG.Store.register(nameInput.value, passInput.value) : SG.Store.login(nameInput.value, passInput.value));
       if (msg) { msg.textContent = r.msg; msg.className = 'account-msg ' + (r.ok ? 'ok' : 'bad'); }
-      if (r.ok) { SG.Audio.sfx('magic'); if (onChanged) onChanged(); else SG.App.go('home'); if (r.daily && r.daily.ok) setTimeout(() => SG.UI.showDaily(r.daily), 380); }
-      else SG.Audio.sfx('error');
-    });
-    if (login) login.addEventListener('click', () => {
-      const r = SG.Store.login(nameInput.value, passInput.value);
-      if (msg) { msg.textContent = r.msg; msg.className = 'account-msg ' + (r.ok ? 'ok' : 'bad'); }
-      if (r.ok) { SG.Audio.sfx('magic'); if (onChanged) onChanged(); else SG.App.go('home'); if (r.daily && r.daily.ok) setTimeout(() => SG.UI.showDaily(r.daily), 380); }
-      else SG.Audio.sfx('error');
-    });
+      if (r.ok) {
+        SG.Audio.sfx('magic');
+        if (onChanged) onChanged(); else SG.App.go('home');
+        if (r.daily && r.daily.ok) setTimeout(() => SG.UI.showDaily(r.daily), 380);
+      } else SG.Audio.sfx('error');
+    };
+    if (reg) reg.addEventListener('click', () => { doAuth('register'); });
+    if (login) login.addEventListener('click', () => { doAuth('login'); });
     if (out) out.addEventListener('click', () => {
       SG.Store.logout(); SG.UI.toast('已退出登录', '#ffd166', 1.2);
       if (onChanged) onChanged(); else SG.App.go('home');
@@ -234,7 +259,7 @@
         </div>
         <div class="home-wrap">
           <div class="home-left">
-            <div class="home-kicker">复读宇宙 · 第一卷</div>
+            <div class="home-kicker">复读宇宙 · 第2.5卷 · V1.1.1</div>
             <h1 class="home-title"><span>神农</span><i>大战</i><span class="mung">绿豆</span></h1>
             <div class="home-sub">《屎记·复读列传》同人塔防 · 福水中学 226 班出品</div>
             <div class="home-menu">
@@ -255,12 +280,13 @@
                 <b>图鉴</b><span>44 种水稻 / 50 种绿豆 / 机制 / 人物</span>
               </button>
               <button class="menu-btn dim" id="homeNotice">
-                <b>更新公告</b><span>v2.0 新增水稻名单与大量修复</span>
+                <b>更新公告</b><span>V1.1.1 第2.5卷 · 全服同步与体验修复</span>
               </button>
             </div>
             <div class="home-foot">
               <span>最高分 <b class="gold">${rec.score}</b></span>
               <span>通关 <b>${cleared}</b> / ${SG.Levels.list.length || 12}</span>
+              <span title="排行榜数据源">${SG.Store.remote ? '🌐 全服同步' : (location.protocol === 'file:' ? '📴 离线本地' : '💾 本地（未连服务器）')}</span>
               <a href="#" id="homeSettings">设置 / 账号</a>
               <a href="#" id="homeRecord">导出 record.txt</a>
               <a href="#" id="homeBoard">完整排行榜</a>
@@ -275,7 +301,7 @@
                 <button class="board-tab ${this.boardTab === 'entertainment' ? 'on' : ''}" data-t="entertainment">娱乐</button>
               </div>
               <div class="board-list" id="homeBoardList"></div>
-              <div class="board-foot">同名玩家合并 · 只显示前 10 · 初始最低记录：王打</div>
+              <div class="board-foot">${SG.Store.remote ? '🌐 全服同步' : '本地'} · 同名合并 · 只显示前 10 · 初始最低记录：王打</div>
             </div>
             <div class="home-tips">
               <span class="tip-chip">拖拽卡片种水稻</span>
@@ -288,7 +314,16 @@
       `;
       dom.classList.add('active');
       const paintBoard = () => {
-        dom.querySelector('#homeBoardList').innerHTML = SG.UI.boardRows(this.boardTab, 5, acct ? acct.name : '');
+        const listEl = dom.querySelector('#homeBoardList');
+        if (this.boardTab === 'challenge') {
+          // 挑战榜首页预览：每个 Boss 分榜的第一名
+          listEl.innerHTML = (SG.CHALLENGES || []).map(c => {
+            const top = SG.Store.challengeBoard(c.bossId, 1)[0] || { name: '—', time: 86400 };
+            return `<div class="board-row ${acct && top.name === acct.name ? 'me' : ''}"><span class="rank">★</span><span class="name">${e(top.name)}</span><span class="note">${e(c.title)}</span><span class="score">${U.timeStr(top.time || 0)}</span><span class="date"></span></div>`;
+          }).join('') + `<div class="board-foot" style="margin-top:4px">按 Boss 细分为 6 个挑战分榜 · 点「完整排行榜」查看前 10</div>`;
+        } else {
+          listEl.innerHTML = SG.UI.boardRows(this.boardTab, 5, acct ? acct.name : '');
+        }
         dom.querySelectorAll('#homeBoardTabs .board-tab').forEach(b => b.classList.toggle('on', b.dataset.t === this.boardTab));
       };
       paintBoard();

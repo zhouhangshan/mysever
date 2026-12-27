@@ -11,7 +11,7 @@
     name: 'endless',
     time: 0,
     picked: [],
-    MAX: 5,
+    MAX: 10,
 
     enter() {
       this.time = 0;
@@ -22,7 +22,7 @@
       // 开发用：?screen=endless&start=1 直接开一局
       try {
         if (new URLSearchParams(location.search).get('start') === '1') {
-          this.picked = SG.PLANT_ORDER.slice(0, 5);
+          this.picked = SG.PLANT_ORDER.slice(0, this.MAX);
           this.refresh();
           this.start();
         }
@@ -92,7 +92,7 @@
       const i = this.picked.indexOf(id);
       if (i >= 0) { this.picked.splice(i, 1); SG.Audio.sfx('click'); }
       else {
-        if (this.picked.length >= this.MAX) { SG.UI.toast('最多选 5 种', '#ffd166', 1.2); SG.Audio.sfx('error'); return; }
+        if (this.picked.length >= this.MAX) { SG.UI.toast('最多选 ' + this.MAX + ' 种', '#ffd166', 1.2); SG.Audio.sfx('error'); return; }
         this.picked.push(id); SG.Audio.sfx('pop');
       }
       this.refresh();

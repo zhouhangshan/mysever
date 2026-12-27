@@ -142,10 +142,8 @@
       D.rr(ctx, sh.x, sh.y, sh.w, sh.h, 8);
       ctx.fillStyle = shOn ? 'rgba(140,220,110,.3)' : 'rgba(255,255,255,.06)'; ctx.fill();
       ctx.strokeStyle = shOn ? '#8ed44f' : 'rgba(200,200,200,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
-      D.rr(ctx, sh.x + 13, sh.y + 8, 20, 24, 4); ctx.fillStyle = '#bfe08a'; ctx.fill();
-      ctx.strokeStyle = '#3f5a2a'; ctx.lineWidth = 1.4; ctx.stroke();
-      D.text(ctx, '枯', sh.x + 23, sh.y + 20, { size: 11, align: 'center', color: '#3f5a2a' });
-      D.text(ctx, '百草枯', sh.x + sh.w / 2, sh.y + 38, { size: 8, align: 'center', color: shOn ? '#d6ffb0' : 'rgba(255,244,214,.55)' });
+      this.drawHerbicideIcon(ctx, sh.x + sh.w / 2, sh.y + 13, .68, t, shOn);
+      D.text(ctx, '百草枯', sh.x + sh.w / 2, sh.y + 39, { size: 8, align: 'center', color: shOn ? '#d6ffb0' : 'rgba(255,244,214,.62)' });
 
       // 分数 / 时间
       D.text(ctx, '分数 ' + game.score, 1264, 656, { size: 16, align: 'right', color: '#ffd166' });
@@ -161,6 +159,39 @@
     },
 
     inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; },
+
+    /** 百草枯：除草剂喷瓶图标（HUD按钮 / 拖拽时用） */
+    drawHerbicideIcon(ctx, x, y, s, t, active) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      if (active) { ctx.shadowColor = '#a6e86a'; ctx.shadowBlur = 10; }
+      // 瓶身
+      D.rr(ctx, -11, -9, 22, 30, 7);
+      const bg = ctx.createLinearGradient(-11, 0, 11, 0);
+      bg.addColorStop(0, '#f6ffd9'); bg.addColorStop(.5, '#cfe8a0'); bg.addColorStop(1, '#88b24e');
+      ctx.fillStyle = bg; ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = INK; ctx.stroke();
+      // 肩部
+      D.rr(ctx, -9, -14, 18, 8, 4); ctx.fillStyle = '#e7f5c0'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+      // 喷头
+      D.rr(ctx, -12, -21, 21, 9, 4); ctx.fillStyle = '#f2c14e'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+      // 喷嘴（朝右）
+      D.rr(ctx, 7, -20, 10, 7, 2.5); ctx.fillStyle = '#e0a92e'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(17, -18); ctx.lineTo(22, -20); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
+      // 扳机
+      ctx.beginPath(); ctx.moveTo(-4, -12); ctx.lineTo(-11, -3); ctx.strokeStyle = '#5c4a1e'; ctx.lineWidth = 3.6; ctx.lineCap = 'round'; ctx.stroke();
+      // 绿色标签 + 叶子
+      D.rr(ctx, -8, 0, 16, 15, 4); ctx.fillStyle = 'rgba(93,150,50,.92)'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, 10); ctx.quadraticCurveTo(7, 3, 1, 2); ctx.quadraticCurveTo(-6, 4, 0, 10); ctx.fillStyle = '#f2ffd0'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(4, 5); ctx.strokeStyle = '#6d9f2e'; ctx.lineWidth = 1.2; ctx.stroke();
+      // 喷雾点
+      for (let i = 0; i < 3; i++) {
+        const ph = (t * .8 + i * .33) % 1;
+        ctx.beginPath(); ctx.arc(24 + ph * 8, -16 - ph * 5 + i * 2, 1.6, 0, 7);
+        ctx.fillStyle = 'rgba(200,255,150,' + (0.75 * (1 - ph)) + ')'; ctx.fill();
+      }
+      ctx.restore();
+    },
 
     drawSunCounter(game, ctx, t) {
       const x = 12, y = 10, w = 190, h = 84;

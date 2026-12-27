@@ -1,0 +1,139 @@
+{
+  "id": "L03",
+  "index": 3,
+  "chapter": "第二幕 · 福中早餐",
+  "title": "沾水的馒头",
+  "subtitle": "三块五，全套餐",
+  "scene": "canteen",
+  "weather": "clear",
+  "bgm": "school",
+  "difficulty": 2,
+  "hpScale": 0.9,
+  "dmgScale": 0.8,
+  "speedScale": 1.0,
+  "tagline": "今日早餐：双色馒头、会动的鸭蛋、不白的白粥。价格三块五。",
+  "brief": "抖勺张的勺一抖，半勺就没了；绿豆军团的队伍一抖，铁锅就多了一排。\n冰红茶藤能把它们冻得走不动路——记得先冻后打。",
+  "enemies": [
+    "mung_grunt",
+    "mung_pot"
+  ],
+  "seeds": [
+    "rice_shooter",
+    "rice_altar",
+    "rice_wall",
+    "rice_cannon",
+    "ice_tea_vine",
+    "rice_mine"
+  ],
+  "startSun": 100,
+  "sunFirst": 4,
+  "sunInterval": 9,
+  "sunValue": 25,
+  "mechanic": null,
+  "waves": [
+    {
+      "t": 8,
+      "name": "第一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 24,
+      "name": "第二波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 40,
+      "name": "第三波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 58,
+      "name": "一大波",
+      "big": true,
+      "units": [
+        {
+          "z": "mung_grunt",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_pot",
+          "n": 1,
+          "row": "random"
+        }
+      ]
+    },
+    {
+      "t": 78,
+      "name": "第四波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 2,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": 2
+        }
+      ]
+    },
+    {
+      "t": 98,
+      "name": "最后一波",
+      "big": false,
+      "units": [
+        {
+          "z": "mung_pot",
+          "n": 3,
+          "row": "random"
+        },
+        {
+          "z": "mung_grunt",
+          "n": 2,
+          "row": "random"
+        }
+      ]
+    }
+  ],
+  "boss": null,
+  "dialog": {
+    "intro": "开场",
+    "beats": [
+      {
+        "t": 56,
+        "section": "中段"
+      }
+    ],
+    "win": "胜利",
+    "lose": "失败"
+  },
+  "reward": {
+    "sun": 50,
+    "score": 180
+  },
+  "rareBoss": true
+}

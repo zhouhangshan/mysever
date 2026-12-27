@@ -4,7 +4,7 @@
  * ========================================================================= */
 (function (SG) {
   'use strict';
-  const U = SG.U, D = SG.D;
+  const U = SG.U, D = SG.D, e = SG.esc;
   const DEV = (function () {
     try { return new URLSearchParams(location.search); } catch (e) { return { get() { return null; } }; }
   })();
@@ -199,9 +199,17 @@
         this.onBattleEnd({ result: 'lose', score: this.battle ? this.battle.score : 0, kills: this.battle ? this.battle.kills : 0, sun: 0 });
         return;
       }
+      if (this.mode === 'endless') {
+        // 投降也按当前分数计入无尽榜（走正常结算流程：本地或全服）
+        SG.UI.closeAll();
+        if (this.battle && this.battle.state === 'playing') {
+          this.battle.paused = true;
+          this.onBattleEnd({ result: 'lose', score: this.battle.score, kills: this.battle.kills, sun: this.battle.sun, time: this.battle.t, mode: 'endless', surrendered: true });
+        }
+        return;
+      }
       SG.UI.closeAll();
-      if (this.mode === 'endless') SG.App.go('endless');
-      else if (this.mode === 'challenge') SG.App.go('challenge');
+      if (this.mode === 'challenge') SG.App.go('challenge');
       else SG.App.go('levels');
     },
 
@@ -245,7 +253,12 @@
       if (cleared) {
         const r = SG.Store.markCleared(this.level.id, res.score);
         SG.Audio.sfx('win');
-        if (r && r.seeds) setTimeout(() => SG.UI.toast('首次通关奖励：水稻种子 +' + r.seeds, '#ffd166', 2.2), 600);
+        if (SG.Store.remote && SG.Store.account && SG.Store.account.token) {
+          // 全服模式：首通 180 种子由服务器判定并发放（换设备也不会重复领）
+          SG.Store.remoteStoryClear(this.level.id, res.score).then(j => {
+            if (j.first && j.seedsAdded) setTimeout(() => SG.UI.toast('首次通关奖励：水稻种子 +' + j.seedsAdded, '#ffd166', 2.2), 600);
+          }).catch(() => { });
+        } else if (r && r.seeds) setTimeout(() => SG.UI.toast('首次通关奖励：水稻种子 +' + r.seeds, '#ffd166', 2.2), 600);
       }
       this.phase = 'end';
       this.playSection(this.sectionName(cleared ? 'win' : 'lose'), () => this.showResult(res));
@@ -318,27 +331,56 @@
     },
 
     /* ---------------- 无尽 ---------------- */
-    onEndlessEnd(res) {
+    async onEndlessEnd(res) {
       this.phase = 'end';
       const score = this.battle.score;
-      const acct = SG.Store.getAccountInfo();
-      let seeds = 0;
+      if (SG.Store.remote) {
+        try {
+          const j = await SG.Store.remoteSubmit('endless', { score });
+          const logged = !!SG.Store.account;
+          this.showEndlessResult(score, logged ? SG.Store.account.name : '无名神农', j.rank || 0, 0, j.seedsAdded || 0, !logged);
+        } catch (e) {
+          SG.UI.toast('全服排行榜同步失败：' + e.message + '（已用本地记录兜底）', '#ff9b9b', 2.2);
+          this._localEndless(score, SG.Store.getAccountInfo());
+        }
+        return;
+      }
+      this._localEndless(score, SG.Store.getAccountInfo());
+    },
+
+    _localEndless(score, acct) {
       if (acct) {
         const before = SG.Store.rankOf('endless', acct.name);
         SG.Store.submitEndless(acct.name, score);
-        seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
-        this.showEndlessResult(score, acct.name, SG.Store.rankOf('endless', acct.name), before, seeds);
+        const seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
+        this.showEndlessResult(score, acct.name, SG.Store.rankOf('endless', acct.name), before, seeds, false);
       } else {
-        this.askName('最强神农', `本局得分 ${score}，留下名号即可记入排行榜。`,
-          (name) => {
-            SG.Store.submitEndless(name, score);
-            this.showEndlessResult(score, name, SG.Store.rankOf('endless', name), 0, 0);
-          },
-          () => this.showEndlessResult(score, '', 0, 0, 0));
+        // 未登录：无需手动留名，直接记作「无名神农」；之后可在结算页登录把成绩归属到账号
+        SG.Store.submitEndless('无名神农', score);
+        this.showEndlessResult(score, '无名神农', SG.Store.rankOf('endless', '无名神农'), 0, 0, true);
       }
     },
 
-    showEndlessResult(score, name, rank, beforeRank, seeds) {
+    async loginToClaimEndless(score) {
+      SG.UI.closeAll();
+      SG.UI.loginPrompt(async (name) => {
+        try {
+          let seeds = 0, rank = 0;
+          if (SG.Store.remote) {
+            const j = await SG.Store.remoteSubmit('endless', { score });
+            seeds = j.seedsAdded || 0; rank = j.rank || 0;
+          } else {
+            SG.Store.submitEndless(name, score);
+            seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
+            rank = SG.Store.rankOf('endless', name);
+          }
+          this.resultShown = false;
+          this.showEndlessResult(score, name, rank, 0, seeds, false);
+        } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
+      });
+    },
+
+    showEndlessResult(score, name, rank, beforeRank, seeds, guest) {
       this.resultShown = true;
       const board = SG.Store.top('endless', 5);
       const isNewBest = rank > 0 && (beforeRank === 0 || rank < beforeRank);
@@ -350,24 +392,24 @@
         </div>
         <div class="mini-board">
           <div class="mini-board-title">无尽榜 · TOP 5</div>
-          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="sc">${b.score}</span></div>`).join('')}
+          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${e(b.name)}</span><span class="sc">${b.score}</span></div>`).join('')}
         </div>
-        <div class="result-quote">${isNewBest ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。'}</div>
+        <div class="result-quote">${guest ? '未登录：成绩暂记为“无名神农”。在结算页登录账号后，可把成绩归到自己名下。' : (isNewBest ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。')}</div>
       `;
+      const buttons = [];
+      if (guest) buttons.push({ label: '登录账号 · 归属成绩', cls: 'primary', close: false, onClick: () => { this.loginToClaimEndless(score); } });
+      buttons.push({ label: '再来一局', cls: guest ? 'ghost' : 'primary', onClick: () => SG.App.go('endless') });
+      buttons.push({ label: '导出 record.txt', cls: 'ghost', onClick: () => { SG.Store.downloadRecord(); return false; } });
+      buttons.push({ label: '返回首页', cls: 'ghost', onClick: () => SG.App.go('home') });
       SG.UI.modal({
         cls: 'result-modal lose', ribbon: isNewBest ? '名次提升' : '记录', icon: '🀄',
-        title: '无尽模式结束', subtitle: '福中不会放学，只会加分。', html,
-        buttons: [
-          { label: '再来一局', cls: 'primary', onClick: () => SG.App.go('endless') },
-          { label: '导出 record.txt', cls: 'ghost', onClick: () => { SG.Store.downloadRecord(); return false; } },
-          { label: '返回首页', cls: 'ghost', onClick: () => SG.App.go('home') },
-        ],
-        closable: false, width: '540px',
+        title: '无尽模式结束', subtitle: '福中不会放学，只会加分。' + (SG.Store.remote ? ' · 🌐 全服同步' : ''), html,
+        buttons, closable: false, width: '540px',
       });
     },
 
     /* ---------------- 挑战 ---------------- */
-    onChallengeEnd(res) {
+    async onChallengeEnd(res) {
       this.phase = 'end';
       const bossId = res.bossId || this.battle.challengeBossId;
       const bossDef = SG.ZOMBIES[bossId] || {};
@@ -387,40 +429,69 @@
         return;
       }
       const time = Math.max(1, Math.round(res.time || this.battle.t));
+      if (SG.Store.remote) {
+        try {
+          const j = await SG.Store.remoteSubmit('challenge', { bossId, bossName, time, score: res.score });
+          const logged = !!SG.Store.account;
+          this.showChallengeResult(res, bossName, time, logged ? SG.Store.account.name : '无名神农', j.seedsAdded || 0, !logged, bossId);
+        } catch (e) {
+          SG.UI.toast('全服挑战榜同步失败：' + e.message + '（已用本地记录兜底）', '#ff9b9b', 2.2);
+          this._localChallengeEnd(res, bossId, bossName, time);
+        }
+        return;
+      }
+      this._localChallengeEnd(res, bossId, bossName, time);
+    },
+
+    _localChallengeEnd(res, bossId, bossName, time) {
       const acct = SG.Store.getAccountInfo();
       if (acct) {
         SG.Store.submitChallenge(acct.name, bossId, bossName, time);
         SG.Store.addSeeds(50, '挑战模式通关');
-        this.showChallengeResult(res, bossName, time, acct.name, 50);
+        this.showChallengeResult(res, bossName, time, acct.name, 50, false, bossId);
       } else {
-        this.askName('挑战榜', `用时 ${time} 秒击败 ${bossName}，留下名号记入挑战榜。`,
-          (name) => { SG.Store.submitChallenge(name, bossId, bossName, time); this.showChallengeResult(res, bossName, time, name, 0); },
-          () => this.showChallengeResult(res, bossName, time, '', 0));
+        SG.Store.submitChallenge('无名神农', bossId, bossName, time);
+        this.showChallengeResult(res, bossName, time, '无名神农', 0, true, bossId);
       }
     },
 
-    showChallengeResult(res, bossName, time, name, seeds) {
+    async loginToClaimChallenge(res, bossId, bossName, time) {
+      SG.UI.closeAll();
+      SG.UI.loginPrompt(async (name) => {
+        try {
+          let seeds = 0;
+          if (SG.Store.remote) { const j = await SG.Store.remoteSubmit('challenge', { bossId, bossName, time, score: res.score || 0 }); seeds = j.seedsAdded || 0; }
+          else { SG.Store.submitChallenge(name, bossId, bossName, time); seeds = SG.Store.addSeeds(50, '挑战模式通关'); }
+          this.resultShown = false;
+          this.showChallengeResult(res, bossName, time, name, seeds, false, bossId);
+        } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
+      });
+    },
+
+    showChallengeResult(res, bossName, time, name, seeds, guest, bossId) {
       this.resultShown = true;
-      const board = SG.Store.top('challenge', 5);
+      bossId = bossId || (res && res.bossId) || this.battle.challengeBossId;
+      const board = SG.Store.challengeBoard(bossId, 5);
       const html = `
         <div class="result-stats">
-          <div class="stat"><span>击败</span><b style="font-size:20px">${bossName}</b></div>
+          <div class="stat"><span>击败</span><b style="font-size:20px">${e(bossName)}</b></div>
           <div class="stat"><span>用时</span><b>${U.timeStr(time)}</b></div>
           <div class="stat"><span>种子</span><b>+${seeds}</b></div>
         </div>
         <div class="mini-board">
-          <div class="mini-board-title">挑战榜 · TOP 5</div>
-          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="nm" style="flex:0.8;color:rgba(255,243,214,.45)">${b.bossName || ''}</span><span class="sc">${U.timeStr(b.time)}</span></div>`).join('')}
+          <div class="mini-board-title">${e(bossName)} 分榜 · TOP 5</div>
+          ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${e(b.name)}</span><span class="sc">${U.timeStr(b.time)}</span></div>`).join('')}
         </div>
+        ${guest ? '<div class="result-quote">未登录：成绩暂记为“无名神农”。登录账号后可将成绩归到自己名下。</div>' : ''}
       `;
+      const buttons = [];
+      if (guest) buttons.push({ label: '登录账号 · 归属成绩', cls: 'primary', close: false, onClick: () => { this.loginToClaimChallenge(res, bossId, bossName, time); } });
+      buttons.push({ label: '再来一次', cls: guest ? 'ghost' : 'primary', onClick: () => this.restart() });
+      buttons.push({ label: '返回挑战列表', cls: 'ghost', onClick: () => SG.App.go('challenge') });
       SG.UI.modal({
         cls: 'result-modal win', ribbon: '挑战成功', icon: '👑', title: 'Boss 已被击败',
         subtitle: `挑战模式 · ${bossName}`, html,
-        buttons: [
-          { label: '再来一次', cls: 'primary', onClick: () => this.restart() },
-          { label: '返回挑战列表', cls: 'ghost', onClick: () => SG.App.go('challenge') },
-        ],
-        closable: false, width: '520px',
+        buttons, closable: false, width: '520px',
       });
       this.confetti();
     },
@@ -439,13 +510,13 @@
           html: `<div class="result-quote">下一关的礼盒会开出什么呢？</div>`,
           buttons: [
             { label: '继续下一关', cls: 'primary', onClick: () => this.nextEntertainmentStage(stage + 1) },
-            { label: '见好就收', cls: 'ghost', onClick: () => this.finishEntertainment(stage, mode) },
+            { label: '见好就收', cls: 'ghost', onClick: () => this.finishEntertainment(stage, mode, true) },
           ],
           closable: false, width: '480px',
         });
         this.confetti();
       } else {
-        this.finishEntertainment(stage - 1, mode);
+        this.finishEntertainment(stage - 1, mode, true);
       }
     },
 
@@ -464,42 +535,69 @@
       });
     },
 
-    finishEntertainment(clearedStages, mode) {
-      if (this.resultShown) return;
+    async finishEntertainment(clearedStages, mode, force) {
+      if (this.resultShown && !force) return;
       this.resultShown = true;
       clearedStages = Math.max(0, clearedStages);
       const modeDef = (SG.ENTERTAINMENT || []).find(m => m.giftMode === mode) || { name: '礼盒模式' };
+      if (SG.Store.remote) {
+        try {
+          const j = await SG.Store.remoteSubmit('entertainment', { stages: clearedStages, mode, modeName: modeDef.name });
+          const logged = !!SG.Store.account;
+          this.showEntertainmentResult(clearedStages, modeDef, logged ? SG.Store.account.name : '无名神农', !logged);
+        } catch (e) {
+          SG.UI.toast('全服娱乐榜同步失败：' + e.message + '（已用本地记录兜底）', '#ff9b9b', 2.2);
+          this._localEntertainment(clearedStages, mode, modeDef);
+        }
+        return;
+      }
+      this._localEntertainment(clearedStages, mode, modeDef);
+    },
+
+    _localEntertainment(clearedStages, mode, modeDef) {
       const acct = SG.Store.getAccountInfo();
       if (acct) {
         SG.Store.submitEntertainment(acct.name, mode, modeDef.name, clearedStages);
-        this.showEntertainmentResult(clearedStages, modeDef, acct.name);
+        this.showEntertainmentResult(clearedStages, modeDef, acct.name, false);
       } else {
-        this.askName('娱乐榜', `闯过 ${clearedStages} 关，留下名号记入娱乐榜。`,
-          (name) => { SG.Store.submitEntertainment(name, mode, modeDef.name, clearedStages); this.showEntertainmentResult(clearedStages, modeDef, name); },
-          () => this.showEntertainmentResult(clearedStages, modeDef, ''));
+        SG.Store.submitEntertainment('无名神农', mode, modeDef.name, clearedStages);
+        this.showEntertainmentResult(clearedStages, modeDef, '无名神农', true);
       }
     },
 
-    showEntertainmentResult(stages, modeDef, name) {
+    async loginToClaimEntertainment(stages, modeDef) {
+      SG.UI.closeAll();
+      SG.UI.loginPrompt(async (name) => {
+        try {
+          if (SG.Store.remote) await SG.Store.remoteSubmit('entertainment', { stages, mode: modeDef.giftMode, modeName: modeDef.name });
+          else SG.Store.submitEntertainment(name, modeDef.giftMode, modeDef.name, stages);
+          this.resultShown = false;
+          this.showEntertainmentResult(stages, modeDef, name, false);
+        } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
+      });
+    },
+
+    showEntertainmentResult(stages, modeDef, name, guest) {
       this.resultShown = true;
       const board = SG.Store.top('entertainment', 5);
-      this.resultShown = true;
       SG.UI.modal({
         cls: 'result-modal lose', ribbon: modeDef.name, icon: '📦',
         title: '闯关结束', subtitle: '共闯过 ' + stages + ' 关',
         html: `
           <div class="result-stats">
             <div class="stat"><span>闯关数</span><b>${stages}</b></div>
-            <div class="stat"><span>模式</span><b style="font-size:16px">${modeDef.name}</b></div>
-            <div class="stat"><span>名号</span><b style="font-size:16px">${name || '—'}</b></div>
+            <div class="stat"><span>模式</span><b style="font-size:16px">${e(modeDef.name)}</b></div>
+            <div class="stat"><span>名号</span><b style="font-size:16px">${e(name || '—')}</b></div>
           </div>
           <div class="mini-board">
             <div class="mini-board-title">娱乐榜 · TOP 5</div>
-            ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${b.name}</span><span class="nm" style="flex:0.8;color:rgba(255,243,214,.45)">${b.modeName || ''}</span><span class="sc">${b.stages} 关</span></div>`).join('')}
+            ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${e(b.name)}</span><span class="nm" style="flex:0.8;color:rgba(255,243,214,.45)">${e(b.modeName || '')}</span><span class="sc">${b.stages} 关</span></div>`).join('')}
           </div>
+          ${guest ? '<div class="result-quote">未登录：成绩暂记为“无名神农”。登录账号后可将成绩归到自己名下。</div>' : ''}
         `,
         buttons: [
-          { label: '再来一次', cls: 'primary', onClick: () => SG.App.go('entertainment', { mode: modeDef.giftMode }) },
+          ...(guest ? [{ label: '登录账号 · 归属成绩', cls: 'primary', close: false, onClick: () => { this.loginToClaimEntertainment(stages, modeDef); } }] : []),
+          { label: '再来一次', cls: guest ? 'ghost' : 'primary', onClick: () => SG.App.go('entertainment', { mode: modeDef.giftMode === 'gift_prank' ? 'gift_prank' : 'gift_random' }) },
           { label: '返回更多模式', cls: 'ghost', onClick: () => SG.App.go('modes') },
           { label: '返回首页', cls: 'ghost', onClick: () => SG.App.go('home') },
         ],
