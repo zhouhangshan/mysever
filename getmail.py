@@ -32,7 +32,11 @@ from email.utils import parsedate_to_datetime, parseaddr
 import imaplib
 
 # ---------------- 配置 ----------------
-EMAIL = "1945581557@qq.com"
+# 同时监听多个邮箱（同一个 QQ 邮箱授权码）；邮件混合处理，不区分来源
+ACCOUNTS = [
+    "1945581557@qq.com",
+    "zhouhangshan@foxmail.com",
+]
 AUTH_CODE = "eoledzltruencbaj"
 IMAP_HOST = "imap.qq.com"
 IMAP_PORT = 993
@@ -181,22 +185,38 @@ def save_state(state):
 
 
 # ---------------- IMAP ----------------
-def connect():
-    ctx = ssl.create_default_context()
-    conn = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, ssl_context=ctx, timeout=60)
-    conn.login(EMAIL, AUTH_CODE)
-    typ, data = conn.select(MAILBOX, readonly=True)
-    if typ != "OK":
-        raise RuntimeError(f"选择邮箱 {MAILBOX} 失败: {data}")
-    typ, data = conn.response("UIDVALIDITY")
-    validity = data[0].decode() if data and data[0] else ""
-    count = int(data_count(conn))
-    return conn, validity, count
+class Account:
+    """单个邮箱账号的连接与会话状态。"""
 
+    def __init__(self, email):
+        self.email = email
+        self.conn = None
+        self.validity = ""
+        self.count = 0
 
-def data_count(conn):
-    typ, data = conn.select(MAILBOX, readonly=True)
-    return (data[0] or b"0").decode()
+    def connect(self):
+        ctx = ssl.create_default_context()
+        conn = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT, ssl_context=ctx, timeout=60)
+        conn.login(self.email, AUTH_CODE)
+        typ, data = conn.select(MAILBOX, readonly=True)
+        if typ != "OK":
+            raise RuntimeError(f"选择邮箱 {MAILBOX} 失败: {data}")
+        typ, v = conn.response("UIDVALIDITY")
+        self.validity = v[0].decode() if v and v[0] else ""
+        self.count = int((data[0] or b"0").decode())
+        self.conn = conn
+        return self
+
+    @property
+    def state_key(self):
+        return f"{self.email}|{self.validity}"
+
+    def close(self):
+        try:
+            if self.conn is not None:
+                self.conn.logout()
+        except Exception:
+            pass
 
 
 def uid_search_since(conn, since_date):
@@ -227,12 +247,11 @@ def fetch_mails(conn, uids):
     return results
 
 
-def list_recent(conn, days):
+def list_recent(acct, days):
+    """返回该账号最近 N 天的邮件（按时间倒序）。"""
     since = datetime.now() - timedelta(days=days)
-    uids = uid_search_since(conn, since)
-    log(f"最近 {days} 天共 {len(uids)} 封邮件（IMAP SINCE {since.strftime('%Y-%m-%d')}）")
-    mails = fetch_mails(conn, uids)
-    # 精确过滤：IMAP SINCE 只精确到日期
+    uids = uid_search_since(acct.conn, since)
+    mails = fetch_mails(acct.conn, uids)
     cutoff = since
     precise = []
     for m in mails:
@@ -242,54 +261,64 @@ def list_recent(conn, days):
                 precise.append(m)
         except Exception:
             precise.append(m)
+    precise.sort(key=lambda x: x["date"], reverse=True)
     return precise
 
 
-def watch(conn, state, validity, interval):
-    """实时监听：轮询 UID SEARCH UNSEEN 与最新 UID。"""
-    key = f"{EMAIL}|{validity}"
-    last_uid = int(state.get(key, 0))
-    if last_uid == 0:
-        typ, data = conn.uid("SEARCH", None, "ALL")
-        all_uids = data[0].split() if typ == "OK" and data and data[0] else []
-        last_uid = int(all_uids[-1]) if all_uids else 0
-        state[key] = last_uid
-        save_state(state)
+def init_baseline(acct, state):
+    """首次见到该账号时，把当前最新 UID 记为已读基线。"""
+    if acct.state_key in state:
+        return
+    typ, data = acct.conn.uid("SEARCH", None, "ALL")
+    all_uids = data[0].split() if typ == "OK" and data and data[0] else []
+    last_uid = max((int(u) for u in all_uids if u.isdigit()), default=0)
+    state[acct.state_key] = last_uid
+    save_state(state)
 
-    log(f"开始实时监听（每 {interval} 秒检查一次），收到新邮件将打印内容。按 Ctrl+C 退出。")
-    failures = 0
+
+def poll_new(acct, state):
+    """检查该账号是否有更新的邮件，返回新邮件列表（按 UID 升序）。"""
+    last_uid = int(state.get(acct.state_key, 0))
+    typ, data = acct.conn.uid("SEARCH", None, "UID", f"{last_uid + 1}:*")
+    new_uids = []
+    if typ == "OK" and data and data[0]:
+        for u in data[0].split():
+            if u.isdigit() and int(u) > last_uid:
+                new_uids.append(u)
+    if not new_uids:
+        return []
+    mails = fetch_mails(acct.conn, new_uids)
+    state[acct.state_key] = max(int(u) for u in new_uids)
+    save_state(state)
+    return mails
+
+
+def watch(accounts, state, interval):
+    """多账号实时监听：每轮轮询所有账号，合并去重后统一打印。"""
+    log(f"开始实时监听 {len(accounts)} 个邮箱（每 {interval} 秒检查一次），"
+        f"收到新邮件将打印内容。按 Ctrl+C 退出。")
     while True:
-        try:
-            typ, data = conn.uid("SEARCH", None, "UID", f"{last_uid + 1}:*")
-            new_uids = []
-            if typ == "OK" and data and data[0]:
-                for u in data[0].split():
-                    if u.isdigit() and int(u) > last_uid:
-                        new_uids.append(u)
-            # UID SEARCH n:* 在无新邮件时可能返回最后一封，过滤掉即可
-            if new_uids:
-                mails = fetch_mails(conn, new_uids)
-                for idx, m in enumerate(mails, 1):
-                    print()
-                    log(f"收到新邮件（{idx}/{len(mails)}）")
-                    print_mail(idx, m, prefix="新邮件 ")
-                last_uid = max(int(u) for u in new_uids)
-                state[key] = last_uid
-                save_state(state)
-            # 保持连接活跃
-            conn.noop()
-            failures = 0
-        except (imaplib.IMAP4.abort, OSError, ssl.SSLError) as e:
-            failures += 1
-            log(f"连接异常({failures}): {e}，5 秒后重连…")
-            time.sleep(5)
+        new_mails = []
+        seen = set()
+        for acct in accounts:
             try:
-                conn, validity, _ = connect()
-                key = f"{EMAIL}|{validity}"
-                last_uid = int(state.get(key, last_uid))
-            except Exception as e2:
-                log(f"重连失败: {e2}")
-                time.sleep(max(interval, 10))
+                for m in poll_new(acct, state):
+                    # QQ 与 Foxmail 可能同步同一封邮件，按 UID 去重
+                    if m["uid"] not in seen:
+                        seen.add(m["uid"])
+                        new_mails.append(m)
+            except (imaplib.IMAP4.abort, OSError, ssl.SSLError) as e:
+                log(f"{acct.email} 连接异常: {e}，尝试重连…")
+                acct.close()
+                try:
+                    acct.connect()
+                except Exception as e2:
+                    log(f"{acct.email} 重连失败: {e2}")
+        new_mails.sort(key=lambda x: x["date"])
+        for idx, m in enumerate(new_mails, 1):
+            print()
+            log(f"收到新邮件（{idx}/{len(new_mails)}）")
+            print_mail(idx, m, prefix="新邮件 ")
         time.sleep(interval)
 
 
@@ -303,34 +332,54 @@ def main():
 
     signal.signal(signal.SIGINT, lambda *a: (print("\n已停止监听。"), sys.exit(0)))
 
+    if not ACCOUNTS:
+        log("未配置邮箱账号（ACCOUNTS 为空）")
+        return 1
+
     state = load_state()
-    try:
-        conn, validity, count = connect()
-    except imaplib.IMAP4.error as e:
-        log(f"登录失败: {e}（请检查是否已在 QQ 邮箱设置中开启 IMAP 服务，授权码是否有效）")
-        return 1
-    except Exception as e:
-        log(f"连接 imap.qq.com 失败: {e}")
+    accounts = []
+    for email in ACCOUNTS:
+        acct = Account(email)
+        try:
+            acct.connect()
+        except imaplib.IMAP4.error as e:
+            log(f"{email} 登录失败: {e}（请检查 IMAP 是否已开启、授权码是否有效）")
+            continue
+        except Exception as e:
+            log(f"{email} 连接 imap.qq.com 失败: {e}")
+            continue
+        log(f"登录成功: {email}，收件箱共 {acct.count} 封邮件")
+        accounts.append(acct)
+
+    if not accounts:
+        log("没有可用账号，退出。")
         return 1
 
-    log(f"登录成功: {EMAIL}，收件箱共 {count} 封邮件")
-
-    mails = list_recent(conn, args.days)
-    log(f"符合最近 {args.days} 天的邮件: {len(mails)} 封")
-    for i, m in enumerate(mails, 1):
+    # 最近 N 天邮件：各账号结果合并，按时间倒序统一编号
+    all_recent = []
+    for acct in accounts:
+        try:
+            all_recent.extend(list_recent(acct, args.days))
+        except (imaplib.IMAP4.abort, OSError, ssl.SSLError) as e:
+            log(f"{acct.email} 拉取最近邮件失败: {e}")
+    all_recent.sort(key=lambda x: x["date"], reverse=True)
+    log(f"符合最近 {args.days} 天的邮件共 {len(all_recent)} 封")
+    for i, m in enumerate(all_recent, 1):
         print_mail(i, m)
 
     if args.init:
-        conn.logout()
+        for acct in accounts:
+            acct.close()
         return 0
 
+    for acct in accounts:
+        init_baseline(acct, state)
+
     try:
-        watch(conn, state, validity, args.interval)
+        watch(accounts, state, args.interval)
     finally:
-        try:
-            conn.logout()
-        except Exception:
-            pass
+        for acct in accounts:
+            acct.close()
     return 0
 
 

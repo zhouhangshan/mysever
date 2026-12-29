@@ -37,9 +37,9 @@ return array (
   array (
     'name' => '神农',
     'passwordHash' => 'e21e1c17f514df7021c824392ee436a5eadda98e8064a4affbf5e4ea716e1907',
-    'seeds' => 8040,
+    'seeds' => 8090,
     'createdAt' => '2026-12-27T16:24:56+08:00',
-    'lastDaily' => '2026-12-27',
+    'lastDaily' => '2026-12-29',
     'cleared' => 
     array (
     ),
