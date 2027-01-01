@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 神农大战绿豆 · 特殊僵尸 / Boss AI（挂在 engine v2 的钩子上）
  * 包含：神威绿豆（伤害钩子在 engine）、大风车、胜喵、五条豆、杰合鸟、绿豆博士、
  *      车车菌（三阶段）、黄豆、秧歌S豆、神威大绿豆（三阶段）、彩蛋
@@ -22,14 +22,14 @@
     const pd = this.pandas.find(pd => pd.landed && pd.row === z.row && z.x - pd.x < 60 && z.x - pd.x > -10);
     if (pd) {
       z.state = 'eat'; z.eatT += dt;
-      if (z.eatT >= (z.def.eatInterval || 1)) { z.eatT = 0; pd.hp -= z.dmg * 8; if (pd.hp <= 0) this.pandas.splice(this.pandas.indexOf(pd), 1); }
+      if (z.eatT >= (z.def.eatInterval || 1) * (z.eatRateMul || 1)) { z.eatT = 0; pd.hp -= z.dmg * 8; if (pd.hp <= 0) this.pandas.splice(this.pandas.indexOf(pd), 1); }
       return;
     }
     const target = this.findTargetPlant(z);
     z.target = target;
     if (target && z.x <= target.cx + 46) {
       z.state = 'eat'; z.eatT += dt;
-      if (z.eatT >= (z.def.eatInterval || 1)) {
+      if (z.eatT >= (z.def.eatInterval || 1) * (z.eatRateMul || 1)) {
         z.eatT = 0;
         this.damagePlant(target, z.dmg, { source: 'zombie', attacker: z });
         this.fx.hit(target.cx + 10, target.cy + 6, '#c0392b');
@@ -210,7 +210,7 @@
             }
           } else {
             // 第一阶段：弹幕被转化为随机绿豆
-            if (!z._lastConvert || this.t - z._lastConvert > 1.2) {
+            if (!z._lastConvert || this.t - z._lastConvert > 0.75) {
               z._lastConvert = this.t;
               const id = U.pick(SG.ZOMBIE_NORMAL_POOL);
               const nz = this.spawnZombie(id, z.row, { x: Math.max(G.right, Math.min(SG.W, b.x + 40)) });
@@ -354,16 +354,24 @@
         }
         this.announceWave('黄豆：青豆列阵！', false);
         this.audio.sfx('magic');
+      } else if (this.plants.some(p => !p.dead && p.layer === 'main' && p.type === 'rice_true')) {
+        // V1.3：只要场上有「水稻」（rice_true），任何形式的岩浆都无法产生
+        this.announceWave('水稻镇压 · 岩浆无法产生', false);
+        this.toast('场上有「水稻」：岩浆无法产生', '#c9ff9a', 1.6);
+        this.audio.sfx('magic');
+        this.fx.ring(G.x + G.cw * 5, G.cy(2), 130, '#c9ff9a');
       } else {
         // 主动技能 2：三个随机格子变成岩浆
         let n = 0;
         for (let tries = 0; tries < 30 && n < 3; tries++) {
           const col = U.randInt(0, G.cols - 1), row = U.randInt(0, G.rows - 1);
           if (this.lavaCells.some(l => l.col === col && l.row === row)) continue;
+          // 冰红茶后的水稻格可吸收岩浆，使这一格岩浆无法生成
+          if (this.tryAbsorbLava && this.tryAbsorbLava(col, row)) { n++; continue; }
           this.lavaCells.push({ col, row, t: 8 });
           const x = G.cx(col), y = G.cy(row);
           for (let i = 0; i < 12; i++) this.fx.spawn({ x: x + U.rand(-30, 30), y: y + U.rand(-30, 30), vx: U.rand(-40, 40), vy: U.rand(-140, -40), life: .8, size: 6, color: '#b04aff', shape: 'star', glow: 1 });
-          this.plantsAt(col, row).forEach(p => { if (p.layer !== 'base') this.killPlant(p, true, true); });
+          this.plantsAt(col, row).forEach(p => { if (p.layer !== 'base' && !(p.def && p.def.immune)) this.killPlant(p, true, true); });
           n++;
         }
         this.announceWave('黄豆：岩浆降临！', false);
@@ -591,7 +599,7 @@
       this.plantsAt(c, r).forEach(q => {
         if (q.layer === 'base') return;
         if (q === p) { this.killPlant(q, true, true); hit++; return; }
-        this.damagePlant(q, 2500, { source: 'bomb' });
+        this.damagePlant(q, 600, { source: 'bomb' });
         hit++;
       });
     }

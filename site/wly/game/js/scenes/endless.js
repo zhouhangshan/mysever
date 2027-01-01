@@ -16,13 +16,14 @@
     enter() {
       this.time = 0;
       this.picked = [];
+      this.owned = (SG.Store && SG.Store.getOwnedIds) ? SG.Store.getOwnedIds() : SG.PLANT_ORDER.slice();
       this.build();
       SG.Audio.music('tense');
       SG.App.showScreen('endless');
       // 开发用：?screen=endless&start=1 直接开一局
       try {
         if (new URLSearchParams(location.search).get('start') === '1') {
-          this.picked = SG.PLANT_ORDER.slice(0, this.MAX);
+          this.picked = this.owned.slice(0, 10);
           this.refresh();
           this.start();
         }
@@ -46,10 +47,10 @@
           <div class="endless-body">
             <div class="pick-head">
               <h3>选择出战水稻 <span>最多 ${this.MAX} 种 · 已选 <b id="pickCount">0</b></span></h3>
-              <div class="pick-tip">提示：先选便宜的产烤鸡水稻，再配输出。全选输出你会死得很快。</div>
+              <div class="pick-tip">提示：先选便宜的产烤鸡水稻，再配输出。全选输出你会死得很快。未拥有的水稻请到「水稻商店」兑换 / 诱导。</div>
             </div>
             <div class="pick-grid" id="pickGrid">
-              ${SG.PLANT_ORDER.map(id => {
+              ${(this.owned || []).map(id => {
                 const p = SG.PLANTS[id];
                 return `<button class="pick-card" data-id="${id}">
                   <div class="pick-thumb"><canvas width="160" height="160" data-id="${id}"></canvas></div>

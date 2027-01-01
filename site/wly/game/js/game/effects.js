@@ -201,6 +201,20 @@
           ctx.beginPath();
           ctx.ellipse(0, 0, p.size, p.size * .4, 0, 0, 7);
           ctx.fillStyle = p.color; ctx.fill();
+        } else if (p.shape === 'chicken') {
+          ctx.translate(p.x, p.y + Math.sin((p.life || 0) * 3 + p.x * .01) * 3);
+          ctx.globalAlpha *= .75;
+          if (SG.Art && SG.Art.drawChicken) SG.Art.drawChicken(ctx, 0, 0, Math.max(28, p.size * 2.8), 1.2, Math.max(.5, p.size / 16));
+          else D.drumstick(ctx, 0, 0, Math.max(.5, p.size / 16), 1.2);
+        } else if (p.shape === 'slash') {
+          // V1.3：稻灌行者的月牙斩击特效
+          ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+          ctx.strokeStyle = p.color; ctx.lineCap = 'round';
+          ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+          ctx.lineWidth = Math.max(2, p.size * .16);
+          ctx.beginPath(); ctx.arc(0, 0, p.size, -1.05, 1.05); ctx.stroke();
+          ctx.globalAlpha *= .6; ctx.lineWidth = Math.max(1, p.size * .07);
+          ctx.beginPath(); ctx.arc(-p.size * .22, 0, p.size * .85, -.8, .8); ctx.stroke();
         } else if (p.shape === 'line') {
           ctx.strokeStyle = p.color; ctx.lineWidth = p.size * .6;
           ctx.beginPath(); ctx.moveTo(p.x, p.y);

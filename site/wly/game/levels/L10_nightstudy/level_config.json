@@ -3,7 +3,7 @@
   "index": 10,
   "chapter": "第六幕 · 晚自习",
   "title": "六摩尔试卷",
-  "subtitle": "约两万光年",
+  "subtitle": "约四分之一个月球",
   "scene": "classroom",
   "weather": "clear",
   "bgm": "tense",
@@ -11,7 +11,7 @@
   "hpScale": 1.3,
   "dmgScale": 1.1,
   "speedScale": 1.0,
-  "tagline": "黑板上写着今天的作业：每科一摩尔，合计六摩尔。请按“米”领取。",
+  "tagline": "六科课代表各抱一摞卷子进来，讲台往下一沉：每科一摩尔，合计六摩尔，明天早读前交。",
   "brief": "雷霆烧刚大风车大绿豆——扛着一整捆试卷走路，砸下来的那一下能直接碾碎水稻。\n它不会吃，它只会砸。请用城墙骗它出手。",
   "enemies": [
     "mung_grunt",

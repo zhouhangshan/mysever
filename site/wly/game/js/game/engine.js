@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 神农大战绿豆 · 战斗核心 v2.0
  * 模式：story / endless / challenge / entertainment / duel
  * 5 行 × 10 列；底座/护盾叠加；红温层数；百草枯；冰红茶改版；品质特效
@@ -142,16 +142,16 @@
       const lv = this.level || {};
       let list;
       if (this.mode === 'entertainment') {
-        // 娱乐礼盒模式：一张礼盒卡，最多可使用 10 次（不是 10 张卡）
+        // V1.3：随机 / 恶搞礼盒模式固定 10 个卡槽，每个卡槽都是对应的礼盒（每张卡只能用一次）
         const gm = this.extra.giftMode === 'gift_prank' ? 'gift_prank' : 'gift_surprise';
-        list = [gm];
+        list = new Array(10).fill(gm);
       } else if (this.mode === 'duel') {
         list = (this.extra.seeds && this.extra.seeds.length ? this.extra.seeds : SG.PLANT_ORDER.slice(0, 9)).slice();
       } else if (ids && ids.length) {
         // 作战准备阶段带进来的自选阵容：最多 10 种
         list = ids.slice(0, 10);
       } else if (this.mode === 'endless') {
-        list = (lv.seeds && lv.seeds.length) ? lv.seeds.slice() : SG.PLANT_ORDER.slice(0, 10);
+        list = (lv.seeds && lv.seeds.length) ? lv.seeds.slice() : SG.PLANT_ORDER.slice(0, 5);
       } else if (lv.seeds && lv.seeds.length) {
         list = lv.seeds.slice();
       } else {
@@ -161,6 +161,7 @@
       list = list.filter(id => SG.PLANTS[id]);
       this.cardIds = list;
       this.cards = list.map(id => this.makeCard(id));
+      if (this.mode === 'entertainment') this.cards.forEach(c => { c.maxCards = 1; c.used = 0; });
       this.cardPage = 0;
     }
 
@@ -204,13 +205,15 @@
       if (this.mode !== 'duel') return;
       const ex = this.extra;
       this.duel = {
+        // V1.2：对掏不再有基地血量。15 分钟到点水稻胜；任何绿豆突破底线则绿豆胜。
         p1Base: 100, p2Base: 100,
-        jx: 300, jxRate: 30, jxTimer: 6,
+        jx: 300, jxPerSec: 50, jxTimer: 0, jxRate: 50,
         sunTimer: 7, sunRate: 25,
         pool: (ex.zombies && ex.zombies.length ? ex.zombies : ['mung_grunt', 'mung_pot', 'mung_runner', 'mung_ghost', 'mung_notes', 'mung_jumper_safe']).filter(id => SG.ZOMBIES[id]),
         sel: 0, row: 2,
-        timeLeft: ex.timeLimit || 180,
-        over: false,
+        timeLeft: ex.timeLimit || 900,
+        over: false, overReason: '',
+        dragIndex: -1,
         p1Name: 'P1 神农', p2Name: 'P2 绿豆',
       };
       if (!this.duel.pool.length) this.duel.pool = ['mung_grunt'];
@@ -245,7 +248,14 @@
     baseAt(col, row) { return this.plantAt(col, row, 'base'); }
     shieldAt(col, row) { return this.plantAt(col, row, 'shield'); }
     plantsInRow(row) { return this.plants.filter(p => !p.dead && p.row === row); }
-    zombiesInRow(row) { return this.zombies.filter(z => !z.dead && z.row === row && !z.charm); }
+    zombiesInRow(row) {
+      return this.zombies.filter(z => {
+        if (z.dead || z.charm || z.untargetableT > 0) return false;
+        if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) return false;
+        // 嘲讽：白蛋 / 金冠守卫会强制附近三行水稻优先攻击自己
+        return z.row === row || (z.tauntT > 0 && Math.abs(z.row - row) <= 1);
+      });
+    }
     allZombiesAlive() { return this.zombies.filter(z => !z.dead); }
     cellCenter(col, row) { return { x: G.cx(col), y: G.cy(row) }; }
 
@@ -277,6 +287,7 @@
       if (this.mech) this.mech.update(this, dt);
       if (this.updateLava) this.updateLava(dt);
       this.updateBosses(dt);
+      if (this.dlcUpdate) this.dlcUpdate(dt);
       // 引擎内置定时器（替代 setTimeout：让暂停 / 加速 / 同步模拟都正确）
       for (let i = this.timers.length - 1; i >= 0; i--) {
         const tm = this.timers[i];
@@ -336,14 +347,15 @@
       const du = this.duel;
       if (!du || du.over) return;
       du.timeLeft -= dt;
-      // P1 烤鸡 / P2 嘉希禾
+      // P1 烤鸡
       du.sunTimer -= dt;
       if (du.sunTimer <= 0) { du.sunTimer = 7; this.addSun(du.sunRate, null, null, true); }
-      du.jxTimer -= dt;
-      if (du.jxTimer <= 0) { du.jxTimer = 6; du.jx = Math.min(9999, du.jx + du.jxRate); }
+      // V1.2：绿豆方每秒获得 50 嘉希禾
+      du.jx = Math.min(99999, du.jx + (du.jxPerSec || 50) * dt);
       if (du.timeLeft <= 0) {
-        du.over = true;
-        if (du.p1Base >= du.p2Base) this.win(); else this.lose();
+        du.over = true; du.overReason = 'timeout';
+        this.toast('15 分钟到点，水稻方获胜！', '#ffd166', 2);
+        this.win();
       }
     }
 
@@ -375,6 +387,28 @@
           }
         }
       }
+      // 隐藏大 Boss 王大：无尽模式达到 600000 分（高考 600 分）后出现
+      if (this.score >= 600000 && !this.wangdaSpawned) {
+        this.wangdaSpawned = true;
+        const zw = this.spawnZombie('wangda', 2, { rawHp: true });
+        if (zw) {
+          this.announceWave('王 大 登 场', true);
+          this.toast('隐藏大 Boss · 王大：高考 600 分触发！', '#ff9b6b', 3.2);
+          this.audio.sfx('bossRoar');
+          this.shake(16);
+        }
+      }
+      // V1.3：隐藏大 Boss 野猪王 —— 无尽模式达到 800000 分（高考 800 分）后与王大联手出场
+      if (this.score >= 800000 && !this.boarKingSpawned) {
+        this.boarKingSpawned = true;
+        const zb = this.spawnZombie('boar_king', 2, { rawHp: true });
+        if (zb) {
+          this.announceWave('野 猪 王 登 场', true);
+          this.toast('隐藏大 Boss · 野猪王：高考 800 分触发！', '#ffb03a', 3.2);
+          this.audio.sfx('bossRoar');
+          this.shake(18);
+        }
+      }
     }
 
     /* ================================================================
@@ -393,7 +427,7 @@
       this.suns.push({
         x, y, ty: targetY != null ? targetY : U.rand(G.y + 70, G.bottom - 40),
         value, vy: fromPlant ? -150 : 0, vx: fromPlant ? U.rand(-30, 30) : 0,
-        falling: true, life: fromPlant ? 18 : 26, pop: 0, collect: 0, auto: fromPlant, age: 0,
+        falling: true, life: fromPlant ? 18 : 26, pop: 0, collect: 0, auto: true, age: 0,
       });
     }
 
@@ -402,7 +436,7 @@
         const s = this.suns[i];
         s.life -= dt;
         s.age = (s.age || 0) + dt;
-        if (s.auto && s.collect <= 0 && !s.falling && s.age > 6) { this.collectSun(s); continue; }
+        if (s.auto && s.collect <= 0 && s.age > 0.3) { this.collectSun(s); continue; }
         if (s.collect > 0) {
           s.collect += dt * 3;
           s.x = U.lerp(s.x, 100, .18); s.y = U.lerp(s.y, 52, .18);
@@ -601,6 +635,7 @@
         pop: 0,
         boss: !!def.boss,
         isEgg: def.special === 'egg' || def.special === 'dj',
+        air: !!def.air,
         phase: 1,
         abilityCd: 4, summonCd: 8,
         traitCd: 1, auraCd: 0,
@@ -715,6 +750,8 @@
         p.slowAtk = Math.max(0, (p.slowAtk || 0) - dt);
         p.wakeT = Math.max(0, (p.wakeT || 0) - dt);
         if (p.rising > 0) p.rising = Math.max(0, p.rising - dt);
+        if (p.teaDRT > 0) p.teaDRT = Math.max(0, p.teaDRT - dt);
+        if (this.dlcPlantTick) this.dlcPlantTick(p, dt);
         if (p.buffT > 0) {
           p.buffT -= dt;
           if (p.buffT <= 0) { p.buffRate = 1; p.buffDmg = 1; p.buffName = ''; }
@@ -738,7 +775,7 @@
         }
         // 复活/回血类
         if (p.def.regen) {
-          if (p.hurtT <= 0 && p.t - (p.lastHurtT || -99) > p.def.regen.idleAfter) {
+          if (p.hurtT <= 0 && !(p.wdHurt > 0) && !(p.violetPoisonT > 0) && p.t - (p.lastHurtT || -99) > p.def.regen.idleAfter) {
             p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.def.regen.rate * dt);
           }
         }
@@ -757,7 +794,7 @@
           continue;
         }
         if (p.stun > 0) continue;
-        if (p.sleep && !(atk && atk.kind === 'produce')) continue;
+        if ((p.sleep || p.wdSleep) && !(atk && atk.kind === 'produce')) continue;
 
         p.timer = (p.timer || 0) - dt;
         this.updatePlantAttack(p, atk, dt);
@@ -771,6 +808,12 @@
     }
 
     updatePlantAttack(p, atk, dt) {
+      // 王大·下课：每次攻击 20% 概率被斥责，转向左边 5s 并持续受伤
+      if (this.wangdaBreakActive && !(p.wdTurnT > 0) && Math.random() < .2) {
+        p.baseFacing = p.facing || 1; p.wdTurnT = 5; p.wdScoldTick = 0; p.facing = -1;
+        if (this.fx) this.fx.text(p.cx, p.cy - 50, '被斥责！转向 5s', '#ff9b6b', 16);
+      }
+      if (this.plantAttackDLC && this.plantAttackDLC(p, atk, dt)) return;
       const kind = atk.kind;
       const def = p.def;
       switch (kind) {
@@ -816,11 +859,12 @@
         case 'disease': break;
         case 'base': case 'shield': break;
         case 'shoot': {
-          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx);
+          const seeInvisible = !!(p.def.seeInvisible || atk.seeInvisible);
+          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx, { air: !!p.def.air, ghost: seeInvisible, untargetable: seeInvisible });
           if (z && p.timer <= 0) {
             p.timer = atk.interval / this.plantRate(p);
             p.fire = 1;
-            const shots = atk.shots || 1;
+            const shots = atk.shotsMax ? U.randInt(atk.shotsMin || atk.shotsMax, atk.shotsMax) : (atk.shots || 1);
             for (let i = 0; i < shots; i++) {
               if (i === 0) { this.fireProjectile(p, atk); continue; }
               this.after(i * (atk.shotGap || .12), () => {
@@ -832,7 +876,7 @@
           break;
         }
         case 'lob': {
-          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx - 30 * (p.facing || 1));
+          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx - 30 * (p.facing || 1), { air: !!p.def.air });
           if (z && p.timer <= 0) {
             p.timer = atk.interval / this.plantRate(p);
             p.fire = 1;
@@ -841,7 +885,7 @@
           break;
         }
         case 'beam': {
-          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx - 10);
+          const z = this.firstZombieInRow(p.row, p.facing || 1, p.cx - 10, { air: !!p.def.air });
           if (z && p.timer <= 0) {
             p.timer = atk.interval / this.plantRate(p);
             p.fire = 1;
@@ -851,7 +895,7 @@
         }
         case 'burst': {
           const f = p.facing || 1;
-          const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx - 20 && z.x < p.cx + atk.range * G.cw) : (z.x < p.cx + 20 && z.x > p.cx - atk.range * G.cw));
+          const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx - 20 && z.x < p.cx + atk.range * G.cw) : (z.x < p.cx + 20 && z.x > p.cx - atk.range * G.cw)));
           if (zs.length && p.timer <= 0) {
             p.timer = atk.interval / this.plantRate(p);
             p.fire = 1;
@@ -860,7 +904,7 @@
           break;
         }
         case 'mine': {
-          const z = this.zombiesInRow(p.row).find(z => Math.abs(z.x - p.cx) < atk.radius * .7);
+          const z = this.zombiesInRow(p.row).find(z => (!z.air || p.def.air) && Math.abs(z.x - p.cx) < atk.radius * .7);
           if (z) {
             this.explodeAt(p.cx, p.cy, atk.radius, atk.dmg * this.plantDamage(p));
             this.killPlant(p, false, true);
@@ -870,7 +914,7 @@
         case 'charge': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? z.x > p.cx : z.x < p.cx);
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? z.x > p.cx : z.x < p.cx));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -882,7 +926,7 @@
         case 'orbit': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx - 10 && z.x <= p.cx + atk.rangeCells * G.cw) : (z.x < p.cx + 10 && z.x >= p.cx - atk.rangeCells * G.cw));
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx - 10 && z.x <= p.cx + atk.rangeCells * G.cw) : (z.x < p.cx + 10 && z.x >= p.cx - atk.rangeCells * G.cw)));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -893,7 +937,7 @@
         }
         case 'summon': {
           if (p.timer <= 0) {
-            const z = this.zombiesInRow(p.row).find(z => (p.facing || 1) === 1 ? (z.x > p.cx && z.x <= p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x >= p.cx - atk.rangeCells * G.cw));
+            const z = this.zombiesInRow(p.row).find(z => (!z.air || p.def.air) && ((p.facing || 1) === 1 ? (z.x > p.cx && z.x <= p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x >= p.cx - atk.rangeCells * G.cw)));
             if (z) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -904,7 +948,8 @@
         }
         case 'homing': {
           if (p.timer <= 0) {
-            if (this.zombies.some(z => !z.dead && !z.isEgg)) {
+            const hasT = this.zombies.some(z => { if (z.dead || z.isEgg || z.charm) return false; if (z.def.ghost && !z.reborning) return false; if (z.air && !p.def.air) return false; if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) return false; return true; });
+            if (hasT) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
               for (let i = 0; i < (atk.shots || 1); i++) this.fireMissile(p, atk);
@@ -916,7 +961,7 @@
         case 'devour': {
           if (p.chewT > 0) { p.chewT -= dt; break; }
           if (p.timer <= 0) {
-            const z = this.zombieInFrontCell(p);
+            const z = this.zombieInFrontCell(p, atk.reachCells || 1.15);
             if (z) {
               if (z.zclass === 'miniBoss' || z.zclass === 'bigBoss') {
                 p.timer = atk.interval / this.plantRate(p);
@@ -933,7 +978,8 @@
         }
         case 'energy': {
           if (p.timer <= 0) {
-            if (this.zombies.some(z => !z.dead && !z.isEgg)) {
+            const hasT = this.zombies.some(z => { if (z.dead || z.isEgg || z.charm) return false; if (z.def.ghost && !z.reborning) return false; if (z.air && !p.def.air) return false; if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) return false; return true; });
+            if (hasT) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
               for (let i = 0; i < (atk.shots || 4); i++) {
@@ -944,7 +990,7 @@
                     dmg: atk.dmg * this.plantDamage(p), type: 'energy', projType: 'energy',
                     pierce: 9999, hits: [], ignoreInvuln: false, zapT: 0, zapDmg: atk.zapDmg || 18,
                     zapInterval: atk.zapInterval || .15, zapRadius: atk.zapRadius || 1.5,
-                    ownerP: p, fromPlant: p, facing: p.facing || 1, energy: true,
+                    ownerP: p, fromPlant: p, facing: p.facing || 1, energy: true, bulletScale: atk.bulletScale || 1,
                   });
                 };
                 if (i === 0) fireEnergy(); else this.after(i * (atk.projectileInterval || .12), fireEnergy);
@@ -961,7 +1007,7 @@
         case 'flame': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw));
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw)));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -974,7 +1020,7 @@
         case 'chain': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw));
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw)));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -997,7 +1043,7 @@
         case 'melee': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx - 10 && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx + 10 && z.x > p.cx - atk.rangeCells * G.cw));
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx - 10 && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx + 10 && z.x > p.cx - atk.rangeCells * G.cw)));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -1011,7 +1057,7 @@
         case 'poison': {
           if (p.timer <= 0) {
             const f = p.facing || 1;
-            const zs = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw));
+            const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx && z.x < p.cx + atk.rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - atk.rangeCells * G.cw)));
             if (zs.length) {
               p.timer = atk.interval / this.plantRate(p);
               p.fire = 1;
@@ -1030,31 +1076,43 @@
 
     /* -------------------------- 目标检索 -------------------------- */
     /** 前方第一只僵尸（facing=1 向右；-1 向左；minX 可为 cx） */
-    firstZombieInRow(row, dirOrMinX, cx) {
-      // 兼容旧签名 firstZombieInRow(row, minX)
+    firstZombieInRow(row, dirOrMinX, cx, allow) {
+      // allow: { ghost: 是否可锁定幽灵, air: 是否可打空中, untargetable: 是否可锁定不可选中目标 }
+      allow = allow || {};
       let dir = 1, minX;
       if (arguments.length >= 3) { dir = dirOrMinX || 1; minX = cx - 20 * dir; }
       else { minX = dirOrMinX == null ? -999 : dirOrMinX; }
-      let best = null;
+      let best = null, bestTaunt = null;
       for (const z of this.zombies) {
-        if (z.dead || z.row !== row || z.isEgg || z.charm) continue;
+        if (z.dead || z.isEgg || z.charm) continue;
+        if (z.untargetableT > 0 && !allow.untargetable) continue;
+        const sameRow = z.row === row;
+        const tauntRow = !sameRow && z.tauntT > 0 && Math.abs(z.row - row) <= 1;
+        if (!sameRow && !tauntRow) continue;
+        if (z.def.ghost && !z.reborning && !allow.ghost) continue;
+        if (z.air && !allow.air) continue;
+        if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) continue;
         if (dir === 1) {
           if (z.x < minX) continue;
           if (!best || z.x < best.x) best = z;
+          if (z.tauntT > 0 && (!bestTaunt || z.x < bestTaunt.x)) bestTaunt = z;
         } else {
           if (z.x > (minX == null ? 99999 : minX)) continue;
           if (!best || z.x > best.x) best = z;
+          if (z.tauntT > 0 && (!bestTaunt || z.x > bestTaunt.x)) bestTaunt = z;
         }
       }
-      return best;
+      return bestTaunt || best;
     }
 
-    zombieInFrontCell(p) {
+    zombieInFrontCell(p, reach) {
       const f = p.facing || 1;
+      const r = reach || 1.15;
       for (const z of this.zombies) {
         if (z.dead || z.row !== p.row || z.charm || z.isEgg) continue;
-        if (f === 1) { if (z.x > p.cx - 20 && z.x < p.cx + G.cw * 1.15) return z; }
-        else { if (z.x < p.cx + 20 && z.x > p.cx - G.cw * 1.15) return z; }
+        if (z.air && !p.def.air) continue;
+        if (f === 1) { if (z.x > p.cx - 20 && z.x < p.cx + G.cw * r) return z; }
+        else { if (z.x < p.cx + 20 && z.x > p.cx - G.cw * r) return z; }
       }
       return null;
     }
@@ -1066,11 +1124,13 @@
 
     plantRate(p) {
       if (p.sleep && !(p.def.atk && p.def.atk.kind === 'produce')) return 0.0001;
+      if (p.wdSleep) return 0.0001;
       let r = 1;
       if (p.enhanced) r *= 1.2;
       if (p.buffRate) r *= p.buffRate;
       if (p.redhot) r *= 1 + 0.1 * p.redhot.layers;
       if (p.slowAtk > 0) r *= 0.65;
+      if (p.wdHurt > 0) r *= 0.8;
       if (p.charmedSlow) r *= p.charmedSlow;
       if (this.baseAt(p.col, p.row) || p.baseBuff) r *= 1.3;
       // 相邻光环（光合作用塔 +12% 攻击；这里乘攻速很微妙：原版是攻击，全并入倍率）
@@ -1111,6 +1171,7 @@
         if (!q.dead && q.def.auraGlobalDmg) gl += q.def.auraGlobalDmg;
       }
       d *= 1 + gl;
+      if (this.dlcPlantDamage) d *= this.dlcPlantDamage(p);
       return d;
     }
 
@@ -1125,6 +1186,9 @@
         slow: atk.slow || 0, slowDur: atk.slowDur || 0,
         stun: atk.stun || 0, stunDur: atk.stun || 0,
         root: atk.root || 0, splash: atk.splash || 0, facing: f,
+        iceHit: !!atk.iceHit, bulletScale: atk.bulletScale || 1,
+        icePierce: (p.icePierceT > 0 ? Math.max(atk.pierce || 0, 3) : 0),
+        airOK: !!atk.airOK, kingBoar: !!atk.kingBoar, life: atk.life,
       });
       this.audio.sfx(atk.proj === 'cannon' ? 'shootHeavy' : atk.proj === 'boar' ? 'boar' : 'shoot');
       const col = atk.proj === 'ice' ? '#bfe9ff' : atk.proj === 'spear' ? '#fff2c9' : '#ffe08a';
@@ -1144,7 +1208,7 @@
     }
 
     beamAttack(p, atk) {
-      const zs = this.zombiesInRow(p.row).filter(z => z.x > p.cx);
+      const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && z.x > p.cx);
       zs.forEach(z => {
         this.damageZombie(z, atk.dmg * this.plantDamage(p), { boar: false, fromPlant: p });
         this.fx.hit(z.x, z.y - 40, '#9be7ff');
@@ -1159,7 +1223,7 @@
       const f = p.facing || 1;
       zs.forEach(z => {
         this.damageZombie(z, atk.dmg * this.plantDamage(p), { fromPlant: p });
-        const pow = SG.controlFactor(z);
+        const pow = this.getControlFactor(z);
         z.x = U.clamp(z.x + (atk.knock || 10) * pow * f, G.x - 40, SG.W + 60);
         if (z.zclass !== 'bigBoss' && z.zclass !== 'miniBoss') z.charmSlow = 0;
       });
@@ -1175,7 +1239,7 @@
       const targetX = p.cx + G.cw * (atk.pullTo || 1) * f;
       // 吸引
       zs.forEach(z => {
-        const pow = SG.controlFactor(z);
+        const pow = this.getControlFactor(z);
         z.x = U.lerp(z.x, targetX, 0.75 * pow);
         if (pow > 0) {
           z.stun = Math.max(z.stun || 0, (atk.stun || 1) * pow);
@@ -1186,11 +1250,11 @@
       this.audio.sfx('magic');
       this.fx.ring(targetX, p.cy + 10, 60, '#ffd166');
       // 冲击波击退
-      this.after(.45, () => {
+      this.after(atk.postDelay || 1.5, () => {
         if (this.destroyed || this.state !== 'playing' || p.dead) return;
-        const zs2 = this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx - 30 && z.x < p.cx + 7 * G.cw) : (z.x < p.cx + 30 && z.x > p.cx - 7 * G.cw));
+        const zs2 = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx - 30 && z.x < p.cx + 7 * G.cw) : (z.x < p.cx + 30 && z.x > p.cx - 7 * G.cw)));
         zs2.forEach(z => {
-          const pow = SG.controlFactor(z);
+          const pow = this.getControlFactor(z);
           z.x = U.clamp(z.x + (atk.pushCells || 3) * G.cw * pow * f, G.x - 40, SG.W + 60);
           this.damageZombie(z, atk.dmg * this.plantDamage(p) * 0.8, { fromPlant: p });
           this.fx.spark(z.x, z.y - 30, '#fff2c9');
@@ -1204,7 +1268,7 @@
     spawnPanda(p, atk, forcedX, forcedRow) {
       const x = forcedX != null ? forcedX : p.cx + G.cw * (p.facing || 1);
       const row = forcedRow != null ? forcedRow : p.row;
-      this.pandas.push({ x: U.clamp(x, G.x + 10, G.right - 10), row, y: G.cy(row) + 30, hp: atk.pandaHp || 2000, maxHp: atk.pandaHp || 2000, timer: atk.pandaTime || 3, fallT: 0.25, landed: false, bob: U.rand(0, 6) });
+      this.pandas.push({ x: U.clamp(x, G.x + 10, G.right - 10), row, y: G.cy(row) + 30, hp: atk.pandaHp || 1000, maxHp: atk.pandaHp || 1000, timer: atk.pandaTime || 3, fallT: 0.25, landed: false, bob: U.rand(0, 6) });
       this.audio.sfx('boom');
       this.shake(5);
     }
@@ -1276,7 +1340,7 @@
         }
         if (b.homing) {
           // 追踪导弹：追踪最左侧的绿豆
-          if (!b.target || b.target.dead || b.target.charm) b.target = this.leftmostZombie();
+          if (!b.target || b.target.dead || b.target.charm || b.target.untargetableT > 0) b.target = this.leftmostZombie();
           if (!b.target) { b.x += 300 * dt; b.y -= 100 * dt; if (b.x > SG.W + 80) this.bullets.splice(i, 1); continue; }
           const tx = b.target.x, ty = b.target.y - 36;
           const dx = tx - b.x, dy = ty - b.y, dist = Math.hypot(dx, dy) || 1;
@@ -1293,16 +1357,29 @@
           if (b.life <= 0) this.bullets.splice(i, 1);
           continue;
         }
+        // 战神稻的无限贯穿野猪王：持续 10 秒或冲出右端才消失
+        if (b.kingBoar) {
+          if (b.life != null) {
+            b.life -= dt;
+            if (b.life <= 0) { this.bullets.splice(i, 1); continue; }
+          }
+        }
         b.prevX = b.x; b.prevY = b.y;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
+        // V1.5：支持有限射程弹道（如稻三的暗器仅飞前方 3 格）。
+        // 本帧先夹到射程端点完成碰撞结算，结算后统一移除，不会穿出边界继续命中。
+        let rangeEnded = false;
+        if (b.maxX != null && b.x > b.maxX) { b.x = b.maxX; rangeEnded = true; }
+        if (b.minX != null && b.x < b.minX) { b.x = b.minX; rangeEnded = true; }
 
         if (b.fromZombie) {
           // 打水稻（剑、豆粒、金币等）
-          const p = this.plants.find(p => !p.dead && p.layer !== 'base' && p.row === b.row &&
+          const p = this.plants.find(p => !p.dead && p.layer !== 'base' && p.row === b.row && p.type !== 'rice_true' &&
             (b.sword ? Math.abs(p.cx - b.x) < 34 && p.cx <= b.prevX + 20 : Math.abs(p.cx - b.x) < 30));
           if (p) {
             this.damagePlant(p, b.dmg, { source: 'bullet' });
+            if (b.slow) p.slowAtk = Math.max(p.slowAtk || 0, b.slowDur || 2);
             this.fx.hit(p.cx, p.cy, '#c0392b');
             this.audio.sfx('hit');
             if (b.sword) this.fx.ring(p.cx, p.cy, 30, '#9be7ff');
@@ -1310,6 +1387,31 @@
             continue;
           }
           if (b.x < -60 || b.x > SG.W + 80) this.bullets.splice(i, 1);
+          continue;
+        }
+
+        // ---------- 战神稻：无限贯穿野猪王（不删除、不衰减、无视行外限制） ----------
+        if (b.kingBoar) {
+          const lo = Math.min(b.prevX, b.x), hi = Math.max(b.prevX, b.x);
+          for (const z of this.zombies) {
+            if (z.dead || z.charm) continue;
+            const sameRow = z.row === b.row;
+            const tauntRow = !sameRow && z.tauntT > 0 && Math.abs(z.row - b.row) <= 1;
+            if (!sameRow && !tauntRow) continue;
+            if (b.hits.indexOf(z) >= 0) continue;
+            const sc = (z.def.scale || 1) * (z.scaleMul || 1);
+            const w = sc * 28 + 8;
+            if (z.x < lo - w || z.x > hi + w) continue;
+            if (!tauntRow && !(b.y > z.y - 118 * sc && b.y < z.y + 10)) continue;
+            this.damageZombie(z, b.dmg, {
+              kingBoar: true, boar: true, ignoreInvuln: true, fromPlant: b.ownerP,
+              teaKnock: !!b.teaKnock, bulletType: b.type,
+            });
+            b.hits.push(z);
+            this.fx.hit(z.x, b.y, '#ffe08a');
+            this.fx.ring(z.x, z.y - 40, 28 + sc * 10, 'rgba(255,214,102,.65)');
+          }
+          if (b.x > SG.W + 80) this.bullets.splice(i, 1);
           continue;
         }
 
@@ -1332,47 +1434,49 @@
           }
         }
 
-        // 浮空类 Boss 拦截
-        if (this.consumeBulletByBoss && this.consumeBulletByBoss(b)) {
-          // 被拦截/停住：若被移除则跳过后续
+        // 浮空类 Boss 拦截（野猪王不受拦截）
+        if (!b.kingBoar && this.consumeBulletByBoss && this.consumeBulletByBoss(b)) {
           if (b.removed) { this.bullets.splice(i, 1); continue; }
         }
 
-        // 打僵尸（线段扫描，修复近距打不到）
-        let hit = false;
+        // 打僵尸（线段扫描；贯穿弹在同一帧可连续命中多只；嘲讽目标可从相邻行被强制命中）
+        let removed = false;
         for (const z of this.zombies) {
-          if (z.dead || z.charm || z.row !== b.row) continue;
+          if (z.dead || z.charm) continue;
+          const sameRow = z.row === b.row;
+          const tauntRow = !sameRow && z.tauntT > 0 && Math.abs(z.row - b.row) <= 1;
+          if (!sameRow && !tauntRow) continue;
+          // V1.5：有限射程弹道只结算射程内的目标（目标中心越过端点即不命中）。
+          if (b.maxX != null && z.x > b.maxX) continue;
+          if (b.minX != null && z.x < b.minX) continue;
           if (b.blockedBy === z) continue;
           if (b.hits.indexOf(z) >= 0) continue;
-          const w = (z.def.scale || 1) * 26 + 4;
+          if (z.air && !(b.ownerP && b.ownerP.def && b.ownerP.def.air) && !b.airOK) continue;
+          if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) continue;
+          const sc = (z.def.scale || 1) * (z.scaleMul || 1);
+          const w = sc * 26 + 4;
           const lo = Math.min(b.prevX, b.x) - w, hi = Math.max(b.prevX, b.x) + w;
           if (z.x < lo || z.x > hi) continue;
-          if (b.y > z.y - 112 * (z.def.scale || 1) && b.y < z.y + 12) {
-            this.damageZombie(z, b.dmg, { boar: b.projType === 'boar', ignoreInvuln: b.ignoreInvuln, fromPlant: b.ownerP });
-            if (b.slow) { z.slow = Math.max(z.slow, b.slowDur); }
-            if (b.stun) { z.stun = Math.max(z.stun || 0, (b.stunDur || b.stun) * SG.controlFactor(z)); }
-            if (b.root) { z.stun = Math.max(z.stun || 0, (b.root || 0) * SG.controlFactor(z)); }
-            this.fx.hit(z.x, b.y, b.projType === 'ice' ? '#bfe9ff' : '#c9f58a');
-            b.hits.push(z);
-            if (b.splash) this.explodeAt(b.x, b.y, b.splash, b.dmg * .5);
-            hit = true;
-            if (!b.energy) {
-              if (b.pierce > 0) { b.pierce--; }
-              else { this.bullets.splice(i, 1); }
-            }
-            break;
-          }
+          if (!tauntRow && !(b.y > z.y - 112 * sc && b.y < z.y + 12)) continue;
+          // 幽灵：即使这一发把它打进重生，也应当穿透并继续命中后续绿豆
+          const ghostPass = !!(z.def.ghost && !z.reborning);
+          this.damageZombie(z, b.dmg, { boar: b.projType === 'boar', ignoreInvuln: b.ignoreInvuln, fromPlant: b.ownerP, iceShot: b.iceHit, bulletType: b.type, slow: b.slow || 0 });
+          if (this.onIceBulletHit && b.iceHit) this.onIceBulletHit(z, b.ownerP, b);
+          if (b.slow && !(z.proteinShield > 0)) { z.slow = Math.max(z.slow, b.slowDur); }
+          if (b.stun) { z.stun = Math.max(z.stun || 0, (b.stunDur || b.stun) * this.getControlFactor(z)); }
+          if (b.root) { z.stun = Math.max(z.stun || 0, (b.root || 0) * this.getControlFactor(z)); }
+          this.fx.hit(z.x, b.y, (b.projType === 'ice' || b.projType === 'iceGrain') ? '#bfe9ff' : '#c9f58a');
+          b.hits.push(z);
+          if (b.splash) this.explodeAt(b.x, b.y, b.splash, b.dmg * .5);
+          if (ghostPass) { continue; }   // 幽灵：受到伤害并穿透（含被这一发打进重生）
+          if (b.energy) { continue; }    // 电能稻谷：继续穿透
+          if (b.icePierce && b.icePierce > 0) { b.icePierce--; b.dmg *= .75; continue; }
+          if (b.pierce > 0) { b.pierce--; continue; }
+          this.bullets.splice(i, 1); removed = true; break;
         }
-        if (hit) continue;
-        if (b.x > SG.W + 60 || b.x < -80) {
-          // 对掏：P1 弹幕飞过右边界 → 扣 P2 基地血
-          if (this.mode === 'duel' && this.duel && b.vx > 0 && b.x > SG.W + 50) {
-            this.duel.p2Base -= Math.max(1, Math.round((b.dmg || 10) / 18));
-            this.fx.text(G.right - 30, G.cy(b.row) - 30, '-' + Math.max(1, Math.round((b.dmg || 10) / 18)), '#ffd166', 18);
-            if (this.duel.p2Base <= 0 && !this.duel.over) { this.duel.over = true; this.win(); }
-          }
-          this.bullets.splice(i, 1);
-        }
+        if (removed) continue;
+        if (rangeEnded) { this.bullets.splice(i, 1); continue; }
+        if (b.x > SG.W + 60 || b.x < -80) this.bullets.splice(i, 1);
       }
       if (this.beams) {
         this.beams.forEach(bm => bm.t -= dt);
@@ -1380,10 +1484,14 @@
       }
     }
 
-    leftmostZombie() {
+    leftmostZombie(allow) {
+      allow = allow || {};
       let best = null;
       for (const z of this.zombies) {
-        if (z.dead || z.charm || z.isEgg) continue;
+        if (z.dead || z.charm || z.isEgg || z.untargetableT > 0) continue;
+        if (z.def.ghost && !z.reborning && !allow.ghost) continue;
+        if (z.air && !allow.air) continue;
+        if (z.invuln > 0 && (z.def.special === 'shenwei' || z.def.special === 'shenweiMini')) continue;
         if (!best || z.x < best.x) best = z;
       }
       return best;
@@ -1404,7 +1512,7 @@
             this.fx.explode(pd.x, pd.y - 10, 60, '#cfcfcf');
             this.zombies.forEach(z => {
               if (!z.dead && !z.charm && z.row === pd.row && Math.abs(z.x - pd.x) < G.cw * .75) {
-                this.damageZombie(z, 300 * this.dmgScale, {});
+                this.damageZombie(z, (pd.dmg || 300) * this.dmgScale, { fromPlant: pd.owner || null, airOK: true });
               }
             });
           }
@@ -1441,6 +1549,17 @@
         z.hurtT = Math.max(0, (z.hurtT || 0) - dt);
         z.traitCd = Math.max(0, (z.traitCd || 0) - dt);
         z.y = this.zombieY(z);
+        // 幽灵绿豆重生 / 冻结
+        if (z.reborning) {
+          z.rebornT -= dt;
+          z.y = this.zombieY(z);
+          if (z.rebornT <= 0 && this.finishGhostReborn) this.finishGhostReborn(z);
+          continue;
+        }
+        if (z.freezeT > 0) {
+          z.freezeT -= dt;
+          if (z.freezeT > 0) continue;
+        }
 
         // 中毒
         if (z.poison) {
@@ -1495,7 +1614,7 @@
             z.state = 'shoot';
             if (z.abilityCd <= 0) {
               z.abilityCd = z.def.ranged.interval || 3;
-              this.addBullet({ x: z.x - 20, y: z.y - 70, vx: -300, vy: 0, row: z.row, dmg: (z.def.ranged.dmg || 20) * this.dmgScale, type: 'mungShot', fromZombie: true });
+              this.addBullet({ x: z.x - 20, y: z.y - 70, vx: -420, vy: 0, row: z.row, dmg: (z.def.ranged.dmg || 60) * this.dmgScale, type: 'mungShot', fromZombie: true });
               this.audio.sfx('lob');
             }
             z.abilityCd -= dt;
@@ -1543,7 +1662,7 @@
         if (pd) {
           z.state = 'eat';
           z.eatT += dt;
-          if (z.eatT >= (z.def.eatInterval || 1)) {
+          if (z.eatT >= (z.def.eatInterval || 1) * (z.eatRateMul || 1)) {
             z.eatT = 0;
             pd.hp -= z.dmg * 8;
             this.fx.hit(pd.x, pd.y - 20, '#e8e8e8');
@@ -1559,7 +1678,7 @@
           if (z.x <= target.cx + 46) {
             z.state = 'eat';
             z.eatT += dt;
-            if (z.eatT >= (z.def.eatInterval || 1)) {
+            if (z.eatT >= (z.def.eatInterval || 1) * (z.eatRateMul || 1)) {
               z.eatT = 0;
               this.damagePlant(target, z.dmg, { source: 'zombie', attacker: z });
               this.fx.hit(target.cx + 10, target.cy + 6, '#c0392b');
@@ -1580,10 +1699,13 @@
         z.x -= this.zombieSpeed(z) * dt;
         // 对掏：僵尸越过左边界 → 扣 P1 基地血
         if (this.mode === 'duel' && this.duel && z.x < HOUSE_X) {
-          this.duel.p1Base -= Math.max(2, Math.round((z.def.score || 50) / 60) + 2);
-          this.fx.flash('#c0392b', .2);
-          this.fx.text(G.x + 20, z.y - 60, '-' + Math.max(2, Math.round((z.def.score || 50) / 60) + 2), '#ff6b6b', 20);
           this.zombies.splice(this.zombies.indexOf(z), 1);
+          if (!this.duel.over) {
+            this.duel.over = true; this.duel.overReason = 'breakthrough';
+            this.fx.flash('#c0392b', .3);
+            this.toast('绿豆突破底线！绿豆方获胜', '#ff9b6b', 2.4);
+            this.lose();
+          }
         }
       }
     }
@@ -1607,9 +1729,14 @@
     findTargetPlant(z) {
       let best = null;
       for (const p of this.plants) {
-        if (p.dead || p.row !== z.row) continue;
+        if (p.dead) continue;
+        const sameRow = p.row === z.row;
+        // V1.3：霸稻（3×3）可以阻挡上下相邻三行的绿豆前进
+        const bigBlock = p.type === 'rice_overlord' && Math.abs(p.row - z.row) <= 1;
+        if (!sameRow && !bigBlock) continue;
         // 底座在有主植物时不可见/不可被啃；独立护盾可被啃
-        if (p.layer === 'base' && this.plantAt(p.col, p.row, 'main')) continue;
+        if (p.layer === 'base') continue;                       // 倒灌底座不可被啃（只能百草枯）
+        if (p.def && (p.def.immune || p.def.untargetable)) continue; // 爆稻 / 神农的绿豆
         if (p.layer === 'shield' && p.host) continue;
         // 神农的绿豆：我方，不会被绿豆攻击（不成为丧尸的目标）
         if (p.type === 'mung_pet') continue;
@@ -1621,15 +1748,16 @@
     }
 
     updateCharmedZombie(z, dt) {
-      // 被策反的绿豆：向右走，攻击其他绿豆
-      z.x += (z.speed + 15) * dt;
+      // 被策反的绿豆：向右走，攻击其他绿豆；被眩晕时暂停（V1.3：白蛋被魅惑后眩晕 3 秒）
+      if (z.stun > 0) return;
+      z.x += (z.speed + 15) * 1.4 * dt;
       z.charmT += dt;
       const other = this.zombies.find(o => o !== z && !o.dead && !o.charm && o.row === z.row && Math.abs(o.x - z.x) < 46);
       if (other) {
         z.eatT += dt;
-        if (z.eatT >= 0.8) {
+        if (z.eatT >= 0.55) {
           z.eatT = 0;
-          this.damageZombie(other, z.dmg, {});
+          this.damageZombie(other, z.dmg * 1.6, {});
           this.fx.hit(other.x, other.y - 40, '#ff8ad8');
         }
       }
@@ -1666,8 +1794,11 @@
           this.audio.sfx('magic');
         }
       }
+      const actualDmg = Math.min(Math.max(0, z.hp), dmg);
       z.hp -= dmg;
       z.hurtT = .12;
+      // V1.5：仅统计真实扣掉的生命（不计算溢出伤害），供仁德之盾按 100:1 回盾。
+      if (actualDmg > 0 && opts.fromPlant && this.onPlantDamageDealt) this.onPlantDamageDealt(opts.fromPlant, actualDmg, z, opts);
       if (dmg > 0 && !opts.silent) {
         if (dmg >= 9999) this.fx.text(z.x, z.y - 84, '秒杀', '#ff9b6b', 20);
         else if (dmg >= 60 || Math.random() < .45) this.fx.text(z.x + U.rand(-10, 10), z.y - 80, Math.round(dmg), dmg > 200 ? '#ffb03a' : '#fff7d6', dmg > 200 ? 22 : 15);
@@ -1765,26 +1896,20 @@
 
     damageShield(sh, dmg, opts) {
       if (!sh || sh.dead) return;
-      const before = sh.hp / sh.maxHp;
       sh.hp -= dmg;
       sh.hurtT = .15;
-      if (sh.def.shieldTrigger) {
-        const step = sh.def.shieldTrigger;
-        const lostBefore = Math.floor((1 - before) / step + 1e-6);
-        const lostAfter = Math.floor((1 - Math.max(0, sh.hp) / sh.maxHp) / step + 1e-6);
-        if (lostAfter > lostBefore) {
-          // 护盾每减少 20%：对前方绿豆少量伤害并晕眩 1 秒
-          const zs = this.zombiesInRow(sh.row).filter(z => z.x > sh.cx - 10 && z.x < sh.cx + G.cw * 3);
-          zs.forEach(z => {
-            this.damageZombie(z, 60, {});
-            z.stun = Math.max(z.stun || 0, 1 * SG.controlFactor(z));
-          });
-          this.fx.ring(sh.cx, sh.cy, 70, '#ffe08a');
+      if (sh.hp <= 0) {
+        sh.hp = 0;
+        const host = (sh.host && !sh.host.dead) ? sh.host : null;
+        // V1.5 仁德之盾：盾阵亡时，被保护的水稻获得 1.5 秒无敌。
+        if (host) {
+          host.shieldRef = null;
+          host.invuln = Math.max(host.invuln || 0, 1.5);
+          this.fx.ring(host.cx, host.cy, 64, '#ffe08a');
+          this.fx.text(host.cx, host.cy - 56, '仁德庇护 · 无敌 1.5s', '#ffe08a', 18);
           this.audio.sfx('magic');
         }
-      }
-      if (sh.hp <= 0) {
-        if (sh.host) sh.host.shieldRef = null;
+        sh.host = null;
         sh.dead = true;
         this.fx.leaf(sh.cx, sh.cy, 8);
         this.audio.sfx('plantDie');
@@ -1796,6 +1921,11 @@
       opts = opts || {};
       if (p.invuln > 0) { if (!opts.silent) this.fx.hit(p.cx, p.cy, '#ffe08a'); return; }
       if (p.layer === 'shield') { this.damageShield(p, dmg, opts); return; }
+      // V2.0：战神稻的生命值为无限，任何按生命扣除的效果都不产生伤害（避免“无限 - 无限”产生 NaN）。
+      if (p.layer === 'main' && p.def && p.def.infiniteHp) {
+        if (!opts.silent) this.fx.hit(p.cx, p.cy, '#ffe08a');
+        return;
+      }
       // 主植物的护盾吸收（钻头绿豆无视护盾）
       if (p.layer === 'main' && p.shieldRef && !(opts.attacker && (opts.attacker.def.traits || []).includes('pierceShield'))) {
         this.damageShield(p.shieldRef, dmg, opts);
@@ -1816,9 +1946,10 @@
       if (p.def.charmFirst && opts.attacker && !p.charmDone) {
         p.charmDone = true;
         const z = opts.attacker;
-        const ok = Math.random() < SG.controlFactor(z);
+        const ok = Math.random() < this.getControlFactor(z);
         if (ok && !z.charm) {
           z.charm = true; z.charmT = 0;
+          if (this.onZombieCharmed) this.onZombieCharmed(z);
           this.fx.ring(z.x, z.y - 30, 50, '#ff8ad8');
           this.fx.text(z.x, z.y - 80, '策反！', '#ff8ad8', 20);
           this.audio.sfx('magic');
@@ -1853,7 +1984,7 @@
       );
       if (!partner) return;
       partner.maxHp *= 2;
-      partner.hp = Math.min(partner.maxHp, partner.hp + Math.max(p.hp, 0) + partner.maxHp * .25);
+      if (!(partner.violetPoisonT > 0)) partner.hp = Math.min(partner.maxHp, partner.hp + Math.max(p.hp, 0) + partner.maxHp * .25);   // V1.3：紫茶污染期间无法回血
       partner.enhanced = true;
       p.dead = true;
       this.plants = this.plants.filter(x => x !== p);
@@ -1954,7 +2085,8 @@
         redhot: null, bomb: null, host: null, shieldRef: null,
         baseBuff: false, chewT: 0, lastHurtT: -99, charmDone: false,
       };
-      if (layer === 'shield') { p.hp = p.maxHp = def.shieldHp || 4000; }
+      // 护盾值 = 护盾自身最大生命值（V1.5 起以 hp 为准）。
+      if (layer === 'shield') { p.hp = p.maxHp = def.hp || def.shieldHp || 1000; }
       if (def.atk && def.atk.kind === 'harvest') p.invuln = def.atk.delay || 3;
       if (opt.facing != null) p.facing = opt.facing;
 
@@ -2016,7 +2148,7 @@
       if (!main || main.dead || main.layer !== 'main' || main.baseBuff) return;
       main.baseBuff = true;
       main.maxHp = Math.round(main.maxHp * 2);
-      main.hp = Math.min(main.maxHp, main.hp + Math.round(main.maxHp / 2));
+      if (!(main.violetPoisonT > 0)) main.hp = Math.min(main.maxHp, main.hp + Math.round(main.maxHp / 2));   // V1.3：紫茶污染期间无法回血
       if (main.redhot) main.redhot = null;
       this.fx.ring(main.cx, main.cy, 46, '#b680ff');
       this.fx.text(main.cx, main.cy - 50, '倒灌祝福', '#d0b0ff', 16);
@@ -2054,6 +2186,7 @@
       for (const layer of order) {
         const p = list.find(x => x.layer === layer);
         if (p) {
+          if (p.def.noShovel) { this.toast(p.def.short || p.def.name, '#ffd166', 1.1); this.toast('只能用绿豆吃掉它，百草枯无效', '#ffd166', 1.5); return false; }
           const wasBomb = p.bomb != null;
           this.removePlant(p, false);
           this.fx.dust(p.cx, p.cy + 10, 'rgba(180,160,120,.7)');
@@ -2066,10 +2199,10 @@
     }
 
     frontStun(p, dmg, dur) {
-      const zs = this.zombiesInRow(p.row).filter(z => z.x > p.cx - 10 && z.x < p.cx + G.cw * 3);
+      const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && z.x > p.cx - 10 && z.x < p.cx + G.cw * 3);
       zs.forEach(z => {
         this.damageZombie(z, dmg, {});
-        z.stun = Math.max(z.stun || 0, dur * SG.controlFactor(z));
+        z.stun = Math.max(z.stun || 0, dur * this.getControlFactor(z));
       });
     }
 
@@ -2079,12 +2212,14 @@
       this.announceWave('大 稻 · 感 化', false);
       const list = this.zombies.filter(z => !z.dead && !z.charm);
       list.forEach(z => {
+        // V1.3：白蛋被大稻感化时净化怒气并眩晕 3 秒（不直接移除）
+        if (z.type === 'protein_egg') { if (this.onZombiePurified) this.onZombiePurified(z); return; }
         const cls = z.zclass;
         let ok = 0;
         if (cls === 'normal') ok = 1;
         else if (cls === 'elite') ok = 0.3;
         else if (cls === 'miniBoss') ok = 0.1;
-        else if (cls === 'bigBoss') { ok = 0; this.damageZombie(z, 2500, {}); }
+        else if (cls === 'bigBoss') { ok = 0; this.damageZombie(z, 600, { fromPlant: p }); }
         if (ok > 0 && Math.random() < ok) {
           this.fx.gold(z.x, z.y - 40, 10);
           this.fx.text(z.x, z.y - 80, '感化', '#ffd166', 18);
@@ -2092,20 +2227,28 @@
           this.addSun(drop, z.x, z.y - 40);
           this.removeZombie(z, true);
         } else if (cls === 'miniBoss') {
-          this.damageZombie(z, 400, {});
+          this.damageZombie(z, 400, { fromPlant: p });
         }
       });
       this.fx.ring(p.cx, p.cy, 160, '#ffe08a');
+      p.vanishT = 3;   // v1.2：感化后停留 3 秒化为金光消失
     }
 
     useTeaOnPlant(p) {
       if (!p || p.dead) return false;
       if (this.tea <= 0) { this.toast('没有冰红茶', '#ffd166', 1.1); return false; }
+      const skill = p.skillOverride || p.def.skill;
+      const cost = p.skillOverride ? 1 : (p.def.teaCost || 1);
+      if (this.tea < cost) { this.toast('需要 ' + cost + ' 瓶冰红茶', '#ffd166', 1.1); return false; }
       if (p.layer === 'base' || p.layer === 'shield' && p.host) { this.toast('这个目标无法使用冰红茶', '#ffd166', 1.1); return false; }
       if (p.layer === 'shield' && !p.host) { this.toast('护盾无法使用冰红茶', '#ffd166', 1.1); return false; }
-      if (p.def.cannotTea) { this.toast('大稻无法使用冰红茶', '#ffd166', 1.1); return false; }
-      if (p.def.noTea) { this.toast(p.def.name + ' 没有冰红茶效果', '#ffd166', 1.1); return false; }
-      if (!p.def.skill) { this.toast('这个水稻没有冰红茶技能', '#ffd166', 1.1); return false; }
+      if (!p.skillOverride) {
+        if (p.def.cannotTea) { this.toast('大稻无法使用冰红茶', '#ffd166', 1.1); return false; }
+        if (p.def.noTea) { this.toast(p.def.name + ' 没有冰红茶效果', '#ffd166', 1.1); return false; }
+      }
+      if (!skill) { this.toast('这个水稻没有冰红茶技能', '#ffd166', 1.1); return false; }
+      if (p.wdHurt > 0) { this.toast('受伤状态：无法使用冰红茶', '#ffd166', 1.2); return false; }
+      if (p.teaBlockedT > 0) { this.toast('egg 爆炸封锁了冰红茶（剩余 ' + Math.ceil(p.teaBlockedT) + 's）', '#ffd166', 1.2); return false; }
       // 车车菌第二阶段：昏睡的水稻用冰红茶唤醒 15s（扣 30% 血）；再次使用则重新昏睡
       if (this.plantSleepAll) {
         this.tea--;
@@ -2126,13 +2269,14 @@
           return true;
         }
       }
-      this.tea--;
+      this.tea -= cost;
       this.teaFlash = 1;
       this.audio.sfx('tea');
       if (p.redhot) { p.redhot = null; this.fx.text(p.cx, p.cy - 50, '红温清除', '#8fe3ff', 16); }
       this.fx.ring(p.cx, p.cy, 60, '#ffd166');
-      this.text(p.cx, p.cy - 60, p.def.skill.name, '#ffd166', 20);
-      try { p.def.skill.run(this, p); } catch (e) { console.error(e); }
+      this.text(p.cx, p.cy - 60, skill.name, '#ffd166', 20);
+      p.teaDRT = 0.5;   // v1.2：使用冰红茶后 0.5 秒减伤
+      try { skill.run(this, p); } catch (e) { console.error(e); }
       return true;
     }
 
@@ -2179,6 +2323,31 @@
         }
         return { ok: false, msg: '兑换码无效' };
       }
+      if (s === '疯狂野猪666') {
+        // V1.4：仅在本局卡槽临时加入；不写账号库存、不写游客档案、不同步服务器。
+        if (!this.cards.some(c => c.id === 'warrior_rice')) {
+          const wc = this.makeCard('warrior_rice'); wc.forceOwned = true;
+          this.cards.unshift(wc);
+          this.toast('超级战神稻 加入本局卡槽！', '#ffe08a', 2.2);
+          this.audio.sfx('magic');
+        } else this.toast('超级战神稻已经在卡槽里了', '#ffd166', 1.4);
+        return { ok: true, msg: '超级战神稻已加入卡槽' };
+      }
+      if (s === '测试123') {
+        // V2.0：游客与登录账号都可使用；仍仅本局全部卡加入，不写库存、不写设备档案、不写永久解锁标记。
+        SG.PLANT_ORDER.forEach(id => { if (!this.cards.some(c => c.id === id)) { const cc = this.makeCard(id); cc.forceOwned = true; this.cards.push(cc); } });
+        this.toast('已解锁全部水稻（仅本局）！', '#ffd166', 2.2);
+        this.audio.sfx('magic');
+        return { ok: true, msg: '本局卡槽已加入全部水稻' };
+      }
+      if (s === '豆绿') {
+        const list = this.zombies.filter(z => !z.dead && !z.charm);
+        list.forEach(z => this.removeZombie(z, true));
+        this.fx.flash('#d8ffb0', .3);
+        this.audio.sfx('magic');
+        this.announceWave('豆 绿', false);
+        return { ok: true, msg: '场上所有绿豆已清除' };
+      }
       return { ok: false, msg: '兑换码无效' };
     }
 
@@ -2213,7 +2382,7 @@
       this.zombies.forEach(z => {
         if (z.dead) return;
         this.damageZombie(z, dmg, {});
-        if (opt.knock) z.x = Math.min(SG.W + 40, z.x + opt.knock * SG.controlFactor(z));
+        if (opt.knock) z.x = Math.min(SG.W + 40, z.x + opt.knock * this.getControlFactor(z));
         if (opt.slow) z.slow = Math.max(z.slow, 3);
       });
       this.fx.flash('#ffb03a', .2);
@@ -2225,7 +2394,7 @@
       this.audio.sfx('magic');
     }
     stunAll(t) {
-      this.zombies.forEach(z => { if (!z.dead) z.stun = Math.max(z.stun || 0, t * SG.controlFactor(z)); });
+      this.zombies.forEach(z => { if (!z.dead) z.stun = Math.max(z.stun || 0, t * this.getControlFactor(z)); });
       this.fx.flash('#ffe08a', .25);
       this.audio.sfx('magic');
     }
@@ -2239,7 +2408,7 @@
     healAllPlants(ratio, invuln) {
       this.plants.forEach(p => {
         if (p.dead) return;
-        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * ratio);
+        if (!(p.violetPoisonT > 0)) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * ratio);   // V1.3：紫茶污染期间无法回血
         if (invuln) p.invuln = Math.max(p.invuln || 0, invuln);
         this.fx.ring(p.cx, p.cy, 34, '#9be7ff');
       });
@@ -2293,7 +2462,7 @@
         const row = U.randInt(0, G.rows - 1);
         const charge = () => {
           if (this.state !== 'playing' || this.destroyed) return;
-          this.addBullet({ x: SG.W + 40, y: G.cy(row) - 4, vx: -720, vy: 0, row, dmg: 2000, type: 'boar', projType: 'boar', pierce: 99, ignoreInvuln: true, boarRun: true });
+          this.addBullet({ x: SG.W + 40, y: G.cy(row) - 4, vx: -720, vy: 0, row, dmg: 600, type: 'boar', projType: 'boar', pierce: 99, ignoreInvuln: true, boarRun: true });
           this.audio.sfx('boar');
         };
         if (i === 0) charge(); else this.after(i * .14, charge);
@@ -2339,7 +2508,7 @@
         const crash = () => {
           if (this.destroyed || this.state !== 'playing') return;
           if (z.dead) return;
-          this.spawnPanda({ cx: z.x, row: z.row, facing: 1 }, { pandaHp: 2000, pandaTime: 3 }, z.x, z.row);
+      this.spawnPanda({ cx: z.x, row: z.row, facing: 1 }, { pandaHp: 1000, pandaTime: 3 }, z.x, z.row);
           this.zombies.forEach(o => {
             if (!o.dead && o.row === z.row && Math.abs(o.x - z.x) < G.cw * .75) this.damageZombie(o, 300 * this.dmgScale, {});
           });
@@ -2366,9 +2535,9 @@
       this.audio.sfx('shoot');
     }
     devourRow(p) {
-      const zs = this.zombiesInRow(p.row).filter(z => z.zclass !== 'miniBoss' && z.zclass !== 'bigBoss');
+      const zs = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && z.zclass !== 'miniBoss' && z.zclass !== 'bigBoss');
       zs.forEach(z => { this.removeZombie(z, true); this.fx.text(z.x, z.y - 50, '被吞', '#b680ff', 14); });
-      const bosses = this.zombiesInRow(p.row).filter(z => z.zclass === 'miniBoss' || z.zclass === 'bigBoss');
+      const bosses = this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (z.zclass === 'miniBoss' || z.zclass === 'bigBoss'));
       bosses.forEach(z => this.damageZombie(z, p.def.atk.dmg * 3, { fromPlant: p }));
       this.fx.ring(p.cx, p.cy, 100, '#b04aff');
       this.audio.sfx('magic');
@@ -2378,9 +2547,10 @@
       this.audio.sfx('magic');
       this.zombies.forEach(z => {
         if (z.dead || z.charm) return;
-        const pr = chance * SG.controlFactor(z);
+        const pr = chance * this.getControlFactor(z);
         if (Math.random() < pr) {
           z.charm = true; z.charmT = 0;
+          if (this.onZombieCharmed) this.onZombieCharmed(z);
           this.fx.ring(z.x, z.y - 30, 40, '#ff8ad8');
           this.fx.text(z.x, z.y - 80, '策反！', '#ff8ad8', 18);
         }
@@ -2393,7 +2563,7 @@
         for (let i = 0; i < 60; i++) {
           const shoot = () => {
             if (this.destroyed || this.state !== 'playing' || p.dead) return;
-            this.addBullet({ x: p.cx + 20, y: G.cy(r) - 18, vx: 360, vy: 0, row: r, dmg: p.def.atk.dmg * this.plantDamage(p), type: 'energy', projType: 'energy', pierce: 9999, hits: [], zapT: 0, zapDmg: p.def.atk.zapDmg || 18, zapInterval: .15, zapRadius: 1.5, ownerP: p, fromPlant: p, energy: true });
+            this.addBullet({ x: p.cx + 20, y: G.cy(r) - 18, vx: 360, vy: 0, row: r, dmg: p.def.atk.dmg * this.plantDamage(p), type: 'energy', projType: 'energy', pierce: 9999, hits: [], zapT: 0, zapDmg: p.def.atk.zapDmg || 18, zapInterval: .15, zapRadius: 1.5, ownerP: p, fromPlant: p, energy: true, bulletScale: (p.def.atk && p.def.atk.bulletScale) || 1 });
           };
           if (i === 0) shoot(); else this.after(i * .018, shoot);
         }
@@ -2435,7 +2605,7 @@
     }
     flameBurst(p, rangeCells, dmg) {
       const f = p.facing || 1;
-      this.zombiesInRow(p.row).filter(z => f === 1 ? (z.x > p.cx && z.x < p.cx + rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - rangeCells * G.cw))
+      this.zombiesInRow(p.row).filter(z => (!z.air || p.def.air) && (f === 1 ? (z.x > p.cx && z.x < p.cx + rangeCells * G.cw) : (z.x < p.cx && z.x > p.cx - rangeCells * G.cw)))
         .forEach(z => this.damageZombie(z, dmg, { fromPlant: p }));
       for (let i = 0; i < 10; i++) this.fx.spawn({ x: p.cx + U.rand(10, rangeCells * G.cw) * f, y: p.cy + U.rand(-20, 20), vx: U.rand(60, 200) * f, vy: U.rand(-60, 20), life: .5, size: 8, color: '#ff9a3a', shape: 'circle', glow: 1 });
       this.audio.sfx('boom');
@@ -2470,13 +2640,7 @@
 
     checkEnd() {
       if (this.state !== 'playing') return;
-      if (this.mode === 'duel') {
-        if (this.duel && !this.duel.over) {
-          if (this.duel.p1Base <= 0) { this.duel.over = true; this.lose(); }
-          else if (this.duel.p2Base <= 0) { this.duel.over = true; this.win(); }
-        }
-        return;
-      }
+      if (this.mode === 'duel') return;   // V1.2：胜负由超时 / 突破底线判定，见 updateDuel 与 updateZombies
       // 小推车：提前在绿豆接近推车位置时触发（不是等它越过底线）。
       // launchCart 会立刻清空该行（包括已经走到车后方的绿豆），再播放野猪冲刺动画。
       for (const z of this.zombies) {
@@ -2529,7 +2693,7 @@
       this.score += 200;
       const res = { result: 'win', score: this.score, sun: this.sun, kills: this.kills, time: this.t, mode: this.mode };
       if (this.mode === 'challenge') res.bossId = this.challengeBossId;
-      if (this.mode === 'duel' && this.duel) res.duel = { p1Base: this.duel.p1Base, p2Base: this.duel.p2Base };
+      if (this.mode === 'duel' && this.duel) res.duel = { p1Base: this.duel.p1Base, p2Base: this.duel.p2Base, overReason: this.duel.overReason, timeLeft: this.duel.timeLeft };
       setTimeout(() => this.onEnd(res), 800);
     }
 
@@ -2541,7 +2705,7 @@
       this.fx.flash('#c0392b', .35);
       const res = { result: 'lose', score: this.score, sun: this.sun, kills: this.kills, time: this.t, mode: this.mode };
       if (this.mode === 'challenge') res.bossId = this.challengeBossId;
-      if (this.mode === 'duel' && this.duel) res.duel = { p1Base: this.duel.p1Base, p2Base: this.duel.p2Base };
+      if (this.mode === 'duel' && this.duel) res.duel = { p1Base: this.duel.p1Base, p2Base: this.duel.p2Base, overReason: this.duel.overReason, timeLeft: this.duel.timeLeft };
       setTimeout(() => this.onEnd(res), 1000);
     }
 
@@ -2596,6 +2760,7 @@
             }
             SG.Art.drawPlant(ctx, p.type, p.cx, p.cy + yOff - (p.rising > 0 ? 24 : 0), p.t, {
               fire: p.fire, enhanced: p.enhanced, redhot: !!p.redhot, frozen: p.stun > 0,
+        big: p.type === 'rice_overlord' || !!p.def.big,
               hurt: p.hurtT > 0, seed: p.seed, facing: p.facing, quality: p.quality,
               sleep: p.sleep, shield: !!p.shieldRef, rising: p.rising > 0,
             });
@@ -2653,19 +2818,19 @@
           ctx.save(); ctx.globalAlpha = Math.max(0, k);
           ctx.translate(0, (1 - k) * 22);
           SG.Art.drawZombie(ctx, z.type, z.x, z.y, this.realT, {
-            walk: z.walkPhase, scale: z.def.scale, invuln: z.invuln > 0,
+            walk: z.walkPhase, scale: (z.def.scale || 1) * (z.scaleMul || 1), invuln: z.invuln > 0,
             slow: z.slow > 0, shield: z.shield, smash: z.smashPhase > 0 ? 1 - z.smashPhase : 0,
             charm: z.charm, phase: z.phase, clone: z.isClone,
           });
           ctx.restore();
         } else {
           SG.Art.drawZombie(ctx, z.type, z.x, z.y, this.realT, {
-            walk: z.walkPhase, scale: z.def.scale, invuln: z.invuln > 0,
+            walk: z.walkPhase, scale: (z.def.scale || 1) * (z.scaleMul || 1), invuln: z.invuln > 0,
             slow: z.slow > 0, shield: z.shield,
             smash: z.smashPhase > 0 ? 1 - z.smashPhase : 0, pop: z.pop,
             burn: z.hurtT > 0, charm: z.charm, disease: z.disease, phase: z.phase,
             clone: z.isClone, stunned: z.stun > 0, curse: z.curse, curseMax: z.curseMax,
-            charging: z.chargeT > 0, bossFight: !!z.def.boss, tree: z.tree, chargeLeft: z.chargeT,
+            charging: z.chargeT > 0, bossFight: !!z.def.boss, tree: z.tree, chargeLeft: z.chargeT, air: z.air,
           });
           if (z.charm) D.text(ctx, '策反', z.x, z.y - 100 * (z.def.scale || 1), { size: 12, align: 'center', color: '#ff9ee0', stroke: 'rgba(0,0,0,.6)', strokeW: 3 });
           if (z.disease) D.text(ctx, '染病', z.x, z.y - 92 * (z.def.scale || 1), { size: 11, align: 'center', color: '#c9a35c', stroke: 'rgba(0,0,0,.5)', strokeW: 3 });
@@ -2709,6 +2874,7 @@
 
       this.fx.renderScreen(ctx);
       ctx.restore();
+      if (this.wordRainT > 0 && this.drawWordRain) this.drawWordRain(ctx);
 
       // HUD
       if (SG.HUD) SG.HUD.render(this, ctx);
@@ -2806,6 +2972,10 @@
           ctx.restore();
           continue;
         }
+        if (SG.Art && SG.Art.drawBullet && SG.Art.drawBullet(ctx, b, this)) {
+          ctx.restore();
+          continue;
+        }
         if (b.type === 'boar') {
           const img = SG.Assets && SG.Assets.images && SG.Assets.images.boar;
           ctx.translate(b.x, b.y - 6);
@@ -2820,6 +2990,7 @@
         }
         if (b.type === 'energy') {
           ctx.translate(b.x, b.y);
+          if (b.bulletScale && b.bulletScale !== 1) ctx.scale(b.bulletScale, b.bulletScale);
           const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
           g.addColorStop(0, 'rgba(160,255,220,.9)'); g.addColorStop(1, 'rgba(60,255,180,0)');
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill();
@@ -2913,7 +3084,8 @@
       const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
       g.addColorStop(0, 'rgba(255,230,140,.55)'); g.addColorStop(1, 'rgba(255,230,140,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fill();
-      D.drumstick(ctx, 0, 0, 1.12, this.realT + s.x * .01);
+      if (SG.Art && SG.Art.drawChicken) SG.Art.drawChicken(ctx, 0, 0, 33, this.realT + s.x * .01, 1.12);
+      else D.drumstick(ctx, 0, 0, 1.12, this.realT + s.x * .01);
       D.text(ctx, s.value, 0, 22, { size: 11, align: 'center', color: '#ffd166', stroke: 'rgba(60,30,10,.8)', strokeW: 3 });
       ctx.restore();
     }
@@ -3094,12 +3266,25 @@
 
     tryPlaceCard(card, col, row) {
       const def = card.def;
+      // V1.2：未拥有的水稻不能出战（礼盒 / 兑换码临时卡 / 被王大改写的卡槽除外）
+      if (SG.Store && SG.Store.ownsPlant && !card.forceOwned && !card.wdOrig && !card.wdCurse) {
+        const freeCard = (def.atk && def.atk.kind === 'gift') || (card.id || '').indexOf('gift_') === 0;
+        if (!freeCard && !SG.Store.ownsPlant(card.id)) {
+          this.toast('尚未拥有「' + (def.short || def.name) + '」，请到水稻商店兑换或诱导', '#ffd166', 1.8);
+          this.audio.sfx('error');
+          return false;
+        }
+      }
+      const mainAt = this.plantAt(col, row, 'main');
       if (def.stack === 'base') {
         if (this.plantAt(col, row, 'base')) { this.toast('这里已经有底座了', '#ff9b9b', 1); this.audio.sfx('error'); return false; }
       } else if (def.stack === 'shield') {
         if (this.plantAt(col, row, 'shield')) { this.toast('这里已经有护盾了', '#ff9b9b', 1); this.audio.sfx('error'); return false; }
-      } else {
-        if (this.plantAt(col, row, 'main')) { this.toast('这里已经有水稻了', '#ff9b9b', 1); this.audio.sfx('error'); return false; }
+      } else if (mainAt) {
+        const okTrue = def.id === 'rice_true' && mainAt.type === 'rice_true' && this.plantsAt(col, row).filter(x => x.type === 'rice_true' && x.layer === 'main').length < 5;
+        const okAltarOnTurret = def.id === 'rice_altar' && mainAt.type === 'rice_turret' && (mainAt.altarStack || 0) < 7;
+        const okOverlord = def.id === 'rice_overlord';
+        if (!okTrue && !okAltarOnTurret && !okOverlord) { this.toast('这里已经有水稻了', '#ff9b9b', 1); this.audio.sfx('error'); return false; }
       }
       if (!this.canPlantAt(col, row)) { this.toast('这里无法种植（岩浆）', '#ff9b9b', 1); return false; }
       const p = this.placePlant(card.id, col, row);

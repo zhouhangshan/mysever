@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 开发用：演示填充（只通过 URL 参数触发，不影响正常游戏）
  *  ?level=L01&demo=1   → 进入关卡并自动摆好阵型，方便截图/调试
  * ========================================================================= */
@@ -81,7 +81,7 @@
         D.text(ctx, id, x, y + 26, { size: 9, align: 'center', color: '#bfb' });
       });
       // 立绘
-      const chars = ['fenglan', 'huohua', 'wangda', 'jieheniao', 'shengmiao', 'haoyan', 'doushao', 'doctor'];
+    const chars = ['fenglan', 'huohua', 'wangda', 'jieheniao', 'shengmiao', 'doctor'];
       chars.forEach((id, i) => {
         const x = 60 + i * 150, y = 690;
         ctx.save();

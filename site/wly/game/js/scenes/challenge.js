@@ -109,7 +109,7 @@
               ${c.enemies.map(id => { const z = SG.ZOMBIES[id]; return z ? `<span class="enemy-chip">${e(z.short || z.name)}</span>` : ''; }).join('')}
             </div>
             ${my ? `<div class="settings-note">我的最佳：${U.timeStr(my.time)}（${e(my.bossName || '')}）</div>` : ''}
-            <div class="settings-note">可用全部 44 种水稻（含隐藏以外的所有卡牌），每关初始 350 烤鸡。</div>
+            <div class="settings-note">每关初始 ${c.startSun || 350} 烤鸡；可从已拥有的水稻中自选最多 10 种出战。</div>
           </div>`,
         buttons: [
           { label: '开始挑战', cls: 'primary', onClick: () => { SG.UI.closeAll(); SG.App.go('lineup', { level: c, mode: 'challenge', skipStory: true, extra: { challengeBoss: c.bossId } }); } },

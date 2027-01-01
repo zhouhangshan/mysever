@@ -18,7 +18,9 @@
 
     init() {
       // A/manifest.js 以 window.SG_VOICE 暴露（voice.php 录完会自动重写此文件）
-      this.globalMap = this.normalize(window.SG_VOICE || {});
+      // 发布包可能不包含线上的 A/manifest.js（避免覆盖已有配音登记）：缺失时安全回退为空清单
+    if (!window.SG_VOICE) window.SG_VOICE = {};
+    this.globalMap = this.normalize(window.SG_VOICE || {});
       try { this.localMap = this.normalize(SG.Store.loadVoice() || {}); } catch (e) { this.localMap = {}; }
       this.refreshRemote();
     },

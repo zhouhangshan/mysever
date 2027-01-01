@@ -11,7 +11,7 @@
   SG.Scenes = SG.Scenes || {};
 
   const MAX = 10;
-  // 自动推荐：经济 + 输出 + 控制 + 前排的稳妥组合（只从本关可用卡里挑）
+  // 自动推荐：经济 + 输出 + 控制 + 前排的稳妥组合（只从已拥有/本关可用卡里挑）
   const RECOMMEND = ['rice_altar', 'rice_sun', 'rice_shooter', 'rice_cannon', 'ice_tea_vine',
     'rice_wall', 'rice_spear', 'mung_lobber', 'rice_wave', 'boar_rider',
     'rice_gundam', 'rice_melee', 'rice_frost', 'rice_sniper'];
@@ -24,10 +24,11 @@
       if (mode === 'entertainment') {
         return [extra.giftMode === 'gift_prank' ? 'gift_prank' : 'gift_surprise'];
       }
+      // V1.2：剧情 / 挑战不再强制关卡指定水稻，统一使用玩家已拥有的水稻
+      const owned = (SG.Store && SG.Store.getOwnedIds) ? SG.Store.getOwnedIds() : SG.PLANT_ORDER.slice();
       let pool;
-      if (mode === 'challenge' || !level || !Array.isArray(level.seeds) || !level.seeds.length) pool = SG.PLANT_ORDER.slice();
-      else pool = level.seeds.slice();
-      if (level && level.id === 'duel') pool = (extra.seeds && extra.seeds.length) ? extra.seeds.slice() : pool;
+      if (level && level.id === 'duel' && extra.seeds && extra.seeds.length) pool = extra.seeds.filter(id => owned.includes(id));
+      else pool = owned.slice();
       const out = [];
       pool.forEach(id => {
         const p = SG.PLANTS[id];
@@ -111,7 +112,7 @@
             <button class="back-btn" id="luBack">‹ 返回</button>
             <div class="head-titles">
               <h1>作战准备 · 自选水稻</h1>
-              <p>${modeLabel} · 每个关卡开始前，从本关可用水稻中自选最多 <b>${MAX}</b> 种上阵。</p>
+              <p>${modeLabel} · 每个关卡开始前，从你已拥有的水稻中自选最多 <b>${MAX}</b> 种上阵。</p>
             </div>
             <div class="head-progress"><b id="luCount">0/${MAX}</b><span>已选水稻</span></div>
           </header>
@@ -119,7 +120,7 @@
             <span class="li-title">${e(lv.title || '')}</span>
             <span class="li-sub">${e(lv.chapter || '')}${lv.subtitle ? ' · ' + e(lv.subtitle) : ''}</span>
             <span class="li-tag">${e(lv.tagline || '')}</span>
-            <span class="li-avail">本关可选 <b>${this.available.length}</b> 种${isEnt ? ' · 礼盒模式：固定携带 10 个礼盒，无法换成其他水稻' : ''}</span>
+            <span class="li-avail">可选 <b>${this.available.length}</b> 种${isEnt ? ' · 礼盒模式：所有卡槽强制为对应礼盒，每局 10 个' : ' · 更多水稻可在「水稻商店」兑换或诱导'}</span>
           </div>
           <div class="lineup-slots" id="luSlots"></div>
           <div class="lineup-pool-wrap"><div class="lineup-pool" id="luPool"></div></div>

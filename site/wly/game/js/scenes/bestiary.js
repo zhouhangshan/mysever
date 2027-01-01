@@ -77,7 +77,11 @@
       const box = this.dom.querySelector('#bsQFilters');
       if (!box) return;
       let keys = [];
-      if (this.tab === 'plant') keys = SG.PLANT_QUALITY_ORDER.slice();
+      if (this.tab === 'plant') {
+        // 只展示当前图鉴中确实存在的品质，避免用空品质暗示局内临时单位。
+        const present = new Set(SG.PLANT_LIST.map(id => SG.PLANTS[id] && SG.PLANTS[id].quality));
+        keys = SG.PLANT_QUALITY_ORDER.filter(q => present.has(q));
+      }
       else if (this.tab === 'mung') keys = ['normal', 'elite', 'miniBoss', 'bigBoss', 'special'];
       if (!keys.length) { box.innerHTML = ''; return; }
       box.innerHTML = `<button class="qf-chip ${this.qf === '' ? 'on' : ''}" data-q="">全部</button>` +
@@ -166,7 +170,9 @@
         SG.Art.drawPlant(ctx, id, 0, 0, 1.2, {});
       } else if (kind === 'mung') {
         const z = SG.ZOMBIES[id];
-        ctx.scale(1.9 * (z.boss ? 1.15 : 1), 1.9 * (z.boss ? 1.15 : 1));
+        const fitH = SG.Art._v14ArtHeights && SG.Art._v14ArtHeights[id];
+        const sc = fitH ? Math.min(1.9 * (z.boss ? 1.15 : 1), (h * .82) / fitH) : 1.9 * (z.boss ? 1.15 : 1);
+        ctx.scale(sc, sc);
         SG.Art.drawZombie(ctx, id, 0, 0, 1.2, { scale: 1 });
       } else if (kind === 'char') {
         const c = SG.CHARS[id];

@@ -86,7 +86,7 @@
       if (!level.length) { SG.UI.toast('没有可用关卡', '#ff9b9b'); return; }
       const lv = U.pick(level);
       SG.App.go('lineup', {
-        level: Object.assign({}, lv),
+        level: Object.assign({}, lv, { startSun: SG.ENTERTAINMENT_INIT_SUN || 1000 }),
         mode: 'entertainment',
         extra: { giftMode: cur.giftMode, stage: 1 },
         skipStory: true,

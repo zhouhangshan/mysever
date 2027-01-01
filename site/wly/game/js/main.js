@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 神农大战绿豆 · 入口 / 场景管理 / 主循环
  * ========================================================================= */
 (function (SG) {
@@ -67,6 +67,15 @@
         shennong: 'assets/img/shennong.jpg',
         wuzhu: 'assets/img/wuzhu.jpg',
         huangche: 'assets/img/huangche.jpg',
+        fenglan: 'assets/img/fenglan.jpg',
+        huohua: 'assets/img/huohua.jpg',
+        wangda: 'assets/img/wangda.jpg',
+        jieheniao: 'assets/img/jieheniao.jpg',
+        shengmiao: 'assets/img/shengmiao.jpg',
+        protein_egg: 'assets/img/white_egg.png',
+        violet_egg: 'assets/img/violet_egg.png',
+        boar_king: 'assets/img/boar_king.png',
+        chicken: 'assets/img/roast_chicken.png',
       });
 
       // 关卡
@@ -98,7 +107,7 @@
 
       // 开发用：直接进入某个界面 / 关卡（用于截图与调试）
       const q = new URLSearchParams(location.search);
-      if (q.get('screen')) this.go(q.get('screen'));
+      if (q.get('screen')) this.go(q.get('screen'), { tab: q.get('tab'), pool: q.get('pool') });
       if (q.get('register')) { (async () => { try { const nm = q.get('register'); if (SG.Store.remote) { await SG.Store.remoteRegister(nm, '123456'); } else if (!SG.Store.isRegistered(nm)) SG.Store.register(nm, 'x'); else SG.Store.login(nm, 'x'); this.go('home'); } catch (e) { } })(); }
       if (q.get('challenge')) {
         const c = SG.getChallenge(q.get('challenge'));
@@ -124,7 +133,7 @@
 
     preRender() {
       // 预渲染程序化头像，减少对话时的卡顿
-      ['fenglan', 'huohua', 'wangda', 'jieheniao', 'shengmiao', 'haoyan', 'doushao'].forEach(id => {
+      ['fenglan', 'huohua', 'wangda', 'jieheniao', 'shengmiao'].forEach(id => {
         try { SG.Art.portraitDataURL(id, 256); } catch (e) { }
       });
     },

@@ -170,7 +170,8 @@
     ctx.save(); ctx.translate(0, -10 + bob);
     D.ell(ctx, 0, 4, 24, 6); ctx.fillStyle = '#fff7e6'; ctx.fill();
     ctx.lineWidth = 2.4; ctx.strokeStyle = INK; ctx.stroke();
-    D.drumstick(ctx, -2, -2, 1.45, t);
+    if (SG.Art && SG.Art.drawChicken) SG.Art.drawChicken(ctx, -1, -13, 58, t, 1.45);
+    else D.drumstick(ctx, -2, -2, 1.45, t);
     // 配菜
     ctx.beginPath(); ctx.arc(-19, 2, 5, 0, 7); ctx.fillStyle = '#7cc23a'; ctx.fill();
     ctx.lineWidth = 1.8; ctx.strokeStyle = INK; ctx.stroke();
@@ -749,6 +750,8 @@
     ctx.translate(cx, cy);
     const s = o.scale || 1;
     ctx.scale(s, s);
+    // V1.2：霸稻是 3×3 巨型立绘；缩略图/商店/选卡默认缩小，战斗中传 big:true 保持巨型尺寸
+    if (id === 'rice_overlord' && !o.big) ctx.scale(.38, .38);
     fn(ctx, t, o);
     ctx.restore();
 

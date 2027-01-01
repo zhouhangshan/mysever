@@ -156,6 +156,7 @@
       this.drawAnnounce(game, ctx, t);
       this.drawToasts(game, ctx, t);
       this.drawCombo(game, ctx, t);
+      if (this.drawWangdaTimer) this.drawWangdaTimer(game, ctx, t);
     },
 
     inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; },
@@ -202,7 +203,8 @@
       ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(217,162,39,.6)'; ctx.stroke();
       const pulse = 1 + (game.sunFlash || 0) * .18;
       ctx.save(); ctx.translate(52, 50); ctx.scale(pulse, pulse);
-      D.drumstick(ctx, 0, 0, 2.1, t);
+      if (SG.Art && SG.Art.drawChicken) SG.Art.drawChicken(ctx, 0, -2, 86, t, 2.1);
+      else D.drumstick(ctx, 0, 0, 2.1, t);
       ctx.restore();
       D.text(ctx, Math.floor(game.sun), 138, 44, { size: 34, align: 'right', color: game.sunFlash > 0 ? '#fff3c4' : '#ffe6a8', stroke: 'rgba(40,20,0,.55)', strokeW: 6 });
       D.text(ctx, '烤鸡', 138, 72, { size: 12, align: 'right', color: 'rgba(255,244,214,.65)' });
@@ -264,7 +266,8 @@
       D.text(ctx, def.name, r.x + r.w / 2, r.y + 62, { size: (def.name.length > 5 || r.w < 56) ? 8.4 : 10.5, align: 'center', color: '#3a2a18' });
       // 价格
       const px = r.x + r.w / 2;
-      D.drumstick(ctx, px - 16, r.y + 77, .5, t);
+      if (SG.Art && SG.Art.drawChicken) SG.Art.drawChicken(ctx, px - 16, r.y + 77, 27, t, .5);
+      else D.drumstick(ctx, px - 16, r.y + 77, .5, t);
       D.text(ctx, Math.floor(c.cost), px + 9, r.y + 78, { size: 12, align: 'center', color: afford ? '#3a2a18' : '#a04a4a' });
       if (c.maxCards < Infinity) {
         D.text(ctx, (c.maxCards - c.used) + '/' + c.maxCards, r.x + r.w - 4, r.y + 47, { size: 9, align: 'right', color: '#3a2a18' });
@@ -338,30 +341,69 @@
     drawDuel(game, ctx, t) {
       const du = game.duel;
       if (!du) return;
-      // 双方基地血量条
-      const x = 350, y = 650, w = 450;
-      D.text(ctx, 'P1 神农 ' + Math.max(0, Math.ceil(du.p1Base)) + ' HP', x, 650, { size: 13, color: '#8ed44f' });
-      D.text(ctx, 'P2 绿豆 ' + Math.max(0, Math.ceil(du.p2Base)) + ' HP', x + w, 650, { size: 13, align: 'right', color: '#ff9b6b' });
-      D.rr(ctx, x, 660, w, 10, 5); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill();
-      D.rr(ctx, x, 660, w * U.clamp(du.p1Base / 100, 0, 1), 10, 5); ctx.fillStyle = '#8ed44f'; ctx.fill();
-      D.rr(ctx, x, 674, w, 10, 5); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill();
-      D.rr(ctx, x, 674, w * U.clamp(du.p2Base / 100, 0, 1), 10, 5); ctx.fillStyle = '#ff9b6b'; ctx.fill();
-      D.text(ctx, '剩余 ' + U.timeStr(Math.max(0, du.timeLeft)), x + w / 2, 692, { size: 12, align: 'center', color: 'rgba(255,244,214,.7)' });
-      // P2 面板
-      const zid = du.pool[du.sel];
-      const zdef = SG.ZOMBIES[zid] || {};
-      D.rr(ctx, 850, 108, 400, 92, 10);
-      ctx.fillStyle = 'rgba(30,40,24,.82)'; ctx.fill();
-      ctx.strokeStyle = 'rgba(142,212,79,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
-      D.text(ctx, 'P2 绿豆方 · 嘉希禾 ' + Math.floor(du.jx), 864, 128, { size: 14, color: '#b6f08a' });
-      D.text(ctx, 'A/D 选豆  W/S 选路  空格/回车 部署', 1234, 128, { size: 10, align: 'right', color: 'rgba(255,244,214,.55)' });
-      D.ellipse ? null : null;
-      ctx.save(); ctx.beginPath(); ctx.arc(890, 166, 26, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
-      SG.Art.drawZombie(ctx, zid, 890, 194, t, { scale: (zdef.scale || 1) * .55 });
+      // 覆盖底部左侧的关卡标题/机制文字，为 P2 绿豆卡槽腾出空间（HUD 重排）
+      const bg = ctx.createLinearGradient(0, 632, 0, SG.H);
+      bg.addColorStop(0, 'rgba(30,22,14,.96)'); bg.addColorStop(1, 'rgba(22,16,10,.99)');
+      ctx.save(); ctx.fillStyle = bg; ctx.fillRect(0, 634, 812, SG.H - 634); ctx.restore();
+      // 顶部计时：15 分钟倒计时
+      const tl = Math.max(0, du.timeLeft || 0);
+      D.rr(ctx, 548, 112, 184, 30, 15); ctx.fillStyle = 'rgba(22,16,10,.84)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,120,.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+      D.text(ctx, '剩余 ' + U.timeStr(tl), 640, 127, { size: 15, align: 'center', color: '#ffe6a8', stroke: 'rgba(0,0,0,.5)', strokeW: 3 });
+      // 左下角：矿泉水瓶图标 + 嘉希禾数量
+      this.drawBottleIcon(ctx, 36, 674, .88, t, true);
+      D.text(ctx, '嘉希禾', 36, 643, { size: 10, align: 'center', color: 'rgba(255,244,214,.7)' });
+      D.text(ctx, String(Math.floor(du.jx || 0)), 36, 714, { size: 15, align: 'center', color: '#b6f08a', stroke: 'rgba(0,0,0,.6)', strokeW: 4 });
+      // 底部 P2 绿豆卡槽（最多 10 个）
+      const pool = du.pool || [];
+      D.text(ctx, 'P2 绿豆卡槽 · 拖到任意行放置 / A D 选豆 W S 选行 空格部署', 74, 641, { size: 10, color: 'rgba(255,244,214,.55)' });
+      for (let i = 0; i < Math.min(pool.length, 10); i++) {
+        const id = pool[i], zdef = SG.ZOMBIES[id] || {};
+        const x = 74 + i * 70, y = 647, w = 66, h = 66;
+        const q = SG.qualityOf(zdef.zclass || 'normal');
+        const sel = du.sel === i;
+        const cost = game.duelCost(zdef);
+        D.rr(ctx, x, y, w, h, 9);
+        ctx.fillStyle = sel ? 'rgba(255,214,120,.20)' : 'rgba(255,255,255,.06)'; ctx.fill();
+        ctx.lineWidth = sel ? 2.4 : 1.3;
+        ctx.strokeStyle = sel ? '#ffd166' : U.rgba(q.color || '#ffffff', .5); ctx.stroke();
+        // 小头像
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x + 3, y + 3, w - 6, 34); ctx.clip();
+        try { SG.Art.drawZombie(ctx, id, x + w / 2, y + 35, t, { scale: Math.min(.32, .28 * (zdef.scale || 1)) }); } catch (err) { }
+        ctx.restore();
+        D.text(ctx, String(zdef.short || zdef.name || id).slice(0, 5), x + w / 2, y + 46, { size: 9.5, align: 'center', color: '#fff2d0' });
+        D.text(ctx, String(cost), x + w / 2, y + 59, { size: 10, align: 'center', color: '#ffd166' });
+        D.text(ctx, String(i + 1), x + 8, y + 11, { size: 8, align: 'left', color: 'rgba(255,244,214,.45)' });
+        if ((du.jx || 0) < cost) { ctx.save(); ctx.globalAlpha = .35; ctx.fillStyle = '#000'; D.rr(ctx, x, y, w, h, 9); ctx.fill(); ctx.restore(); }
+      }
+    },
+
+    drawBottleIcon(ctx, x, y, s, t, active) {
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(s, s);
+      // 瓶身
+      D.rr(ctx, -14, -22, 28, 48, 8);
+      const g = ctx.createLinearGradient(-14, 0, 14, 0);
+      g.addColorStop(0, 'rgba(150,220,255,.55)'); g.addColorStop(.5, 'rgba(220,245,255,.72)'); g.addColorStop(1, 'rgba(110,190,235,.5)');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = 'rgba(235,250,255,.8)'; ctx.lineWidth = 1.8; ctx.stroke();
+      // 水
+      ctx.save(); D.rr(ctx, -14, -22, 28, 48, 8); ctx.clip();
+      ctx.fillStyle = 'rgba(120,200,255,.55)'; ctx.fillRect(-14, 1 + Math.sin(t * 2) * 1.2, 28, 26);
       ctx.restore();
-      D.text(ctx, (zdef.short || zdef.name || '') + '  花费 ' + game.duelCost(zdef), 926, 158, { size: 14, color: '#ffe6a8' });
-      D.text(ctx, '部署行：第 ' + (du.row + 1) + ' 行', 926, 180, { size: 12, color: '#ffd873' });
-      D.text(ctx, '我方：拖拽种植 / 冰红茶 / 百草枯', 926, 198, { size: 10, color: 'rgba(255,244,214,.5)' });
+      // 瓶盖与瓶颈
+      D.rr(ctx, -9, -36, 18, 9, 3); ctx.fillStyle = '#4aa3ff'; ctx.fill();
+      ctx.strokeStyle = 'rgba(230,250,255,.8)'; ctx.lineWidth = 1.4; ctx.stroke();
+      D.rr(ctx, -11, -28, 22, 8, 3); ctx.fillStyle = 'rgba(180,235,255,.6)'; ctx.fill();
+      // 标签
+      D.rr(ctx, -12, -6, 24, 17, 4); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(60,130,190,.6)'; ctx.lineWidth = 1; ctx.stroke();
+      D.text(ctx, '矿泉水', 0, 5, { size: 7, align: 'center', color: '#2a6f9e' });
+      // 高光
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(-8, 18); ctx.stroke();
+      ctx.restore();
     },
 
     drawBosses(game, ctx, t) {

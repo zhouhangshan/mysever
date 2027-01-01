@@ -285,17 +285,13 @@
         ctx.fillStyle = ['#9a8a3a', '#8a5a3a', '#7a8a4a', '#b8a0a0'][i];
         ctx.fillRect(38, 306 + i * 40, 80, 9);
       }
-      // 抖勺张
-      ctx.save(); ctx.translate(160, 470);
-      ctx.beginPath(); ctx.arc(0, -44, 21, 0, 7); ctx.fillStyle = '#f3d3b0'; ctx.fill();
-      ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(0, -62, 23, 10, 0, Math.PI, 0); ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
-      D.rr(ctx, -23, -24, 46, 66, 8); ctx.fillStyle = '#f2ede0'; ctx.fill(); ctx.stroke();
-      ctx.save(); ctx.translate(28, -8); ctx.rotate(-.4 + Math.sin(t * 3) * .28);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -42); ctx.strokeStyle = '#8a8a99'; ctx.lineWidth = 3; ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(0, -46, 7, 10, 0, 0, 7); ctx.fillStyle = '#c9c9d4'; ctx.fill(); ctx.stroke();
-      ctx.restore();
-      ctx.restore();
+      // 窗口只保留餐盆与蒸汽：食堂工作人员不再作为具名角色绘制。
+      for (let i = 0; i < 4; i++) {
+        const sy = 286 + i * 40;
+        ctx.globalAlpha = .12 + .06 * Math.sin(t * 1.8 + i);
+        D.ell(ctx, 86, sy - 14, 14, 7, 0); ctx.fillStyle = '#fff'; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     } else if (key === 'backhill') {
       // 草坡 + 树 + 警告牌
       ctx.fillStyle = '#5d8a3c'; ctx.fillRect(0, 100, G.x, SG.H);
@@ -317,14 +313,11 @@
         ctx.strokeRect(0, 140 + i * 46, G.x, 40);
       }
       D.text(ctx, '看台', 60, 300, { size: 16, align: 'center', color: 'rgba(90,80,60,.5)' });
-      // 郝严
-      ctx.save(); ctx.translate(150, 600);
-      D.rr(ctx, -22, -56, 44, 60, 8); ctx.fillStyle = '#4a4a3a'; ctx.fill();
+      // 看台保留跑道与计时牌；跑道上的哨声由剧情里的体育老师发出。
+      D.rr(ctx, 112, 584, 76, 34, 6); ctx.fillStyle = '#f0e6c8'; ctx.fill();
       ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, -70, 18, 0, 7); ctx.fillStyle = '#c98f5e'; ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(0, -84, 20, 9, 0, Math.PI, 0); ctx.fillStyle = '#1c1c1c'; ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(18, -64, 4.5, 0, 7); ctx.fillStyle = '#c9c9d4'; ctx.fill(); ctx.stroke();
-      ctx.restore();
+      D.text(ctx, '10 分钟', 150, 596, { size: 12, align: 'center', color: '#7a2a10' });
+      D.text(ctx, '1000 km', 150, 610, { size: 11, align: 'center', color: '#7a2a10' });
     } else if (key === 'classroom' || key === 'classroom_gold') {
       const gold = key === 'classroom_gold';
       ctx.fillStyle = gold ? '#e6d3a0' : '#d8d0bc'; ctx.fillRect(0, 100, G.x, SG.H);

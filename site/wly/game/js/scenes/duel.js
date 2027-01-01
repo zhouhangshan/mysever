@@ -1,8 +1,8 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 神农大战绿豆 · 2P 同屏对掏（本地双人）
  * P1 神农：鼠标拖拽种植，1-9 选卡，冰红茶，百草枯，兑换码
  * P2 绿豆：A/D 选豆，W/S 选行，空格/回车 部署（消耗嘉希禾）
- * 胜负：限时 180 秒，基地血量先归零者负；时间到剩余血量高者胜
+ * 胜负：限时 900 秒；时间到水稻方（P1）胜；任何绿豆突破底线则绿豆方（P2）胜
  * ========================================================================= */
 (function (SG) {
   'use strict';
@@ -29,10 +29,12 @@
 
     enter(opts) {
       this.time = 0;
-      const defaultP1 = ['rice_shooter', 'rice_altar', 'rice_wall', 'rice_cannon', 'ice_tea_vine', 'rice_mine', 'mung_lobber', 'rice_sun', 'rice_spear'];
-      const defaultP2 = ['mung_grunt', 'mung_runner', 'mung_pot', 'mung_ghost', 'mung_notes', 'mung_guard', 'mung_twin', 'mung_shenwei', 'mung_giant'];
-      this.p1 = (opts && opts.p1) || defaultP1.filter(id => SG.PLANTS[id]);
-      this.p2 = (opts && opts.p2) || defaultP2.filter(id => SG.ZOMBIES[id]);
+      const owned = SG.Store && SG.Store.getOwnedIds ? SG.Store.getOwnedIds() : SG.PLANT_ORDER.slice();
+      const defaultP1 = ['rice_shooter', 'rice_altar', 'rice_wall', 'rice_cannon', 'ice_tea_vine', 'rice_mine', 'mung_lobber', 'rice_sun', 'rice_spear', 'rice_sky'];
+      const defaultP2 = ['mung_grunt', 'mung_runner', 'mung_pot', 'mung_ghost', 'mung_notes', 'mung_guard', 'mung_twin', 'mung_shenwei', 'mung_giant', 'mung_chef'];
+      this.p1 = ((opts && opts.p1) || defaultP1).filter(id => SG.PLANTS[id] && owned.includes(id)).slice(0, 10);
+      if (!this.p1.length) this.p1 = owned.slice(0, 10);
+      this.p2 = ((opts && opts.p2) || defaultP2).filter(id => SG.ZOMBIES[id]).slice(0, 10);
       this.build();
       SG.Audio.music('tense');
       SG.App.showScreen('duel');
@@ -42,7 +44,8 @@
     build() {
       const dom = document.getElementById('scene-duel');
       this.dom = dom;
-      const plantIds = SG.PLANT_ORDER;
+      const ownedIds = SG.Store && SG.Store.getOwnedIds ? SG.Store.getOwnedIds() : SG.PLANT_ORDER.slice();
+      const plantIds = ownedIds;
       const zombieIds = SG.ZOMBIE_ORDER.filter(id => SG.ZOMBIES[id].zclass !== 'special' && SG.ZOMBIES[id].zclass !== 'bigBoss' && !SG.ZOMBIES[id].challengeOnly);
       dom.innerHTML = `
         <div class="sub-wrap duel2-wrap">
@@ -50,18 +53,18 @@
             <button class="back-btn" id="duBack">‹ 返回更多模式</button>
             <div class="head-titles">
               <h1>2P 同屏对掏 <em class="wip-tag live">本地双人</em></h1>
-              <p>P1 神农（鼠标 + 1-9） vs P2 绿豆（键盘 A/D 选豆 · W/S 选行 · 空格/回车 部署 · P 暂停）。</p>
+              <p>P1 神农（鼠标 + 1-9） vs P2 绿豆（拖动底部卡槽到任意行，或用键盘 A/D 选豆 · W/S 选行 · 空格/回车 部署 · P 暂停）。</p>
             </div>
-            <div class="head-progress"><b>180s</b><span>单局限时</span></div>
+            <div class="head-progress"><b>15:00</b><span>单局限时</span></div>
           </header>
           <div class="duel2-body">
             <div class="duel2-rules">
-              <b>规则</b>：双方基地各 100 血。P1 的弹幕飞到最右侧会扣 P2 基地；P2 的绿豆走到最左侧会扣 P1 基地。
-              P1 每 7 秒获得 25 烤鸡；P2 每 6 秒获得 30 嘉希禾。限时结束血量高者胜。双方都可暂停 / 投降。
+              <b>规则</b>：每局限时 15 分钟。P2 绿豆方每秒获得 50 嘉希禾，按住底部卡槽里的绿豆拖到任意一行即可放置（绿豆从屏幕右侧正常入场）。
+              任何绿豆突破最左侧底线，绿豆方立即获胜；15 分钟到点时水稻方获胜。P1 每 7 秒获得 25 烤鸡。暂停弹窗可“和平结束”。
             </div>
             <div class="duel2-cols">
               <div class="duel2-col">
-                <div class="duel2-title p1">P1 神农 · 选择出战神稻 <span id="p1Count">${this.p1.length}/9</span></div>
+            <div class="duel2-title p1">P1 神农 · 选择出战水稻 <span id="p1Count">${this.p1.length}/10</span></div>
                 <div class="duel2-grid" id="duelP1">
                   ${plantIds.map(id => {
                     const p = SG.PLANTS[id], q = SG.qualityOf(p.quality);
@@ -73,7 +76,7 @@
                 </div>
               </div>
               <div class="duel2-col">
-                <div class="duel2-title p2">P2 绿豆 · 选择出战绿豆 <span id="p2Count">${this.p2.length}/9</span></div>
+                <div class="duel2-title p2">P2 绿豆 · 选择出战绿豆 <span id="p2Count">${this.p2.length}/10</span></div>
                 <div class="duel2-grid" id="duelP2">
                   ${zombieIds.map(id => {
                     const z = SG.ZOMBIES[id], q = SG.qualityOf(z.zclass);
@@ -86,7 +89,7 @@
               </div>
             </div>
             <div class="duel2-foot">
-              <div class="duel2-msg" id="duelMsg">双方各选 1~9 种单位，然后开打。</div>
+              <div class="duel2-msg" id="duelMsg">双方各选 1~10 种单位，然后开打（P1 只能使用已拥有的水稻）。</div>
               <button class="ui-btn primary big" id="duelStart">开始对掏</button>
             </div>
           </div>
@@ -116,13 +119,13 @@
       const i = arr.indexOf(id);
       if (i >= 0) { if (arr.length <= 1) { SG.UI.toast('至少保留 1 种', '#ffd166', 1); return; } arr.splice(i, 1); }
       else {
-        if (arr.length >= 9) { SG.UI.toast('最多 9 种', '#ffd166', 1); SG.Audio.sfx('error'); return; }
+        if (arr.length >= 10) { SG.UI.toast('最多 10 种', '#ffd166', 1); SG.Audio.sfx('error'); return; }
         arr.push(id);
       }
       SG.Audio.sfx('click');
       const dom = this.dom;
       dom.querySelectorAll(side === 'p1' ? '#duelP1 .duel-pick' : '#duelP2 .duel-pick').forEach(b => b.classList.toggle('on', arr.includes(b.dataset.id)));
-      dom.querySelector('#' + (side === 'p1' ? 'p1Count' : 'p2Count')).textContent = arr.length + '/9';
+      dom.querySelector('#' + (side === 'p1' ? 'p1Count' : 'p2Count')).textContent = arr.length + '/10';
     },
 
     start() {
@@ -138,7 +141,7 @@
       };
       SG.App.go('battle', {
         level, mode: 'duel', skipStory: true,
-        extra: { seeds: this.p1.slice(), zombies: this.p2.slice(), timeLimit: 180 },
+        extra: { seeds: this.p1.slice(), zombies: this.p2.slice(), timeLimit: 900 },
       });
     },
 

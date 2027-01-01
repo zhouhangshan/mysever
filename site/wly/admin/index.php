@@ -205,7 +205,7 @@ textarea#editor{width:100%;height:52vh;padding:10px;border:1px solid var(--line)
 var API = 'api.php';
 var csrf = '';
 var curPath = '';
-var state = {locked:false, size:0, maxUpload:2097152, maxUploadText:'2 MB'};
+var state = {locked:false, size:0, maxUpload:9007199254740991, maxUploadText:'不限'};
 var editing = null;
 var selectedPaths = [];
 var chain = Promise.resolve();
@@ -294,7 +294,7 @@ $('btnLogout').addEventListener('click', function(){
 function applyState(s){
   if (s.size !== undefined) state.size = s.size;
   state.locked = !!s.locked;
-  if (s.max_upload) { state.maxUpload = s.max_upload; state.maxUploadText = fmt(s.max_upload); }
+  if (s.max_upload) { state.maxUpload = s.max_upload; state.maxUploadText = state.maxUpload >= Number.MAX_SAFE_INTEGER ? '不限' : fmt(s.max_upload); }
   var statEl = $('statSize');
   if (statEl) {
     statEl.textContent = '当前占用 ' + fmt(state.size);

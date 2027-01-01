@@ -3,7 +3,7 @@
   "index": 11,
   "chapter": "第六幕 · 晚自习",
   "title": "全宇宙富豪大全",
-  "subtitle": "十个银河系",
+  "subtitle": "十个银河系，含包装袋",
   "scene": "classroom",
   "weather": "clear",
   "bgm": "tense",
@@ -11,7 +11,7 @@
   "hpScale": 1.18,
   "dmgScale": 1.02,
   "speedScale": 1.0,
-  "tagline": "《全宇宙富豪大全》第一页：杰合鸟，宇宙第一绿豆生产大户，身价够买下十个银河系。",
+  "tagline": "《全宇宙富豪大全》第 99,999,999,999 名：杰合鸟。产业：绿豆宇宙。资产：十个银河系（含包装袋）。",
   "brief": "杰合鸟会把绿豆当钱撒：一边撒绿豆小兵，一边用“身价”砸你。\n它的护盾被打破前几乎不掉血，先用高频率攻击刮盾。",
   "enemies": [
     "mung_grunt",
@@ -220,7 +220,7 @@
   "boss": {
     "id": "jieheniao",
     "name": "杰合鸟",
-    "hp": 9000,
+    "hp": 12000,
     "at": 100,
     "phases": 2
   },

@@ -165,10 +165,11 @@
             <label class="switch-row"><span>音效</span><input type="checkbox" id="optSfx" ${s.sfx ? 'checked' : ''}></label>
             <label class="switch-row"><span>机制提示</span><input type="checkbox" id="optGuide" ${s.showGuides ? 'checked' : ''}></label>
           </div>
-          ${this.mode === 'duel' ? '<div class="settings-note">对掏模式：P1 用鼠标/1-9，P2 用 A/D 选豆、W/S 选行、空格部署。双方均可暂停/投降。</div>' : ''}
+          ${this.mode === 'duel' ? '<div class="settings-note">对掏模式：P1 用鼠标/1-9；P2 拖动底部绿豆卡槽到任意行，或用 A/D 选豆、W/S 选行、空格部署。15 分钟到点水稻胜，绿豆突破底线绿豆胜。</div>' : ''}
         `,
         buttons: [
           { label: '继续战斗', cls: 'primary', onClick: () => { if (this.battle) this.battle.paused = false; } },
+          ...(this.mode === 'duel' ? [{ label: '和平结束', cls: 'ghost', close: false, onClick: () => { this.peaceEnd(); } }] : []),
           { label: '重新开始', cls: 'ghost', onClick: () => { this.restart(); } },
           { label: this.mode === 'duel' ? '投降' : '投降返回', cls: 'danger', onClick: () => { this.surrender(); } },
         ],
@@ -191,8 +192,15 @@
       if (sf) sf.addEventListener('change', () => SG.Audio.setSfxEnabled(sf.checked));
     },
 
+    peaceEnd() {
+      // 对掏“和平结束”：不判胜负，直接终止对局返回更多模式
+      SG.UI.closeAll(); SG.Dialogue.hide();
+      if (this.battle) { this.battle.paused = true; this.battle.destroyed = true; }
+      SG.App.go('modes');
+    },
+
     surrender() {
-      if (this.mode === 'duel') { SG.UI.closeAll(); SG.App.go('modes'); return; }
+      if (this.mode === 'duel') { this.peaceEnd(); return; }
       if (this.mode === 'entertainment') {
         SG.UI.closeAll();
         this.battle && (this.battle.state = 'lost');
@@ -216,8 +224,8 @@
     openCode() {
       if (this.battle) this.battle.paused = true;
       SG.UI.modal({
-        title: '兑换码', subtitle: '局内输入，本局有效。',
-        html: `<div class="code-box"><input id="codeInput" class="code-input" placeholder="输入兑换码" maxlength="24" autocomplete="off"><div class="code-msg" id="codeMsg"></div></div>`,
+        title: '兑换码', subtitle: '',
+        html: `<div class="code-box"><input id="codeInput" class="code-input" placeholder="输入内容" maxlength="24" autocomplete="off"><div class="code-msg" id="codeMsg"></div></div>`,
         buttons: [
           {
             label: '使用', cls: 'primary', close: false,
@@ -254,7 +262,7 @@
         const r = SG.Store.markCleared(this.level.id, res.score);
         SG.Audio.sfx('win');
         if (SG.Store.remote && SG.Store.account && SG.Store.account.token) {
-          // 全服模式：首通 180 种子由服务器判定并发放（换设备也不会重复领）
+          // 全服模式：首通 500 种子由服务器判定并发放（换设备也不会重复领）
           SG.Store.remoteStoryClear(this.level.id, res.score).then(j => {
             if (j.first && j.seedsAdded) setTimeout(() => SG.UI.toast('首次通关奖励：水稻种子 +' + j.seedsAdded, '#ffd166', 2.2), 600);
           }).catch(() => { });
@@ -279,7 +287,7 @@
         </div>
         <div class="result-quote">${won
           ? (['泰阁：收工。这个要赔多少钱？', '封蓝：记成损耗，不用赔。', '黄车：10:0。', '神农：我的水稻……赢了！'][Math.floor(Math.random() * 4)])
-          : '王大：明天，叫家长。全部。'}</div>
+          : '王大：复读一年。全部。'}</div>
       `;
       SG.UI.modal({
         cls: 'result-modal ' + (won ? 'win' : 'lose'), ribbon: won ? '通关' : '战败', icon: won ? '🌾' : '🥶',
@@ -338,7 +346,9 @@
         try {
           const j = await SG.Store.remoteSubmit('endless', { score });
           const logged = !!SG.Store.account;
-          this.showEndlessResult(score, logged ? SG.Store.account.name : '无名神农', j.rank || 0, 0, j.seedsAdded || 0, !logged);
+          const finalScore = (logged && j.finalScore != null) ? j.finalScore : score;
+          if (logged) this._endlessReady = { finalScore, seeds: j.seedsAdded || 0 };
+          this.showEndlessResult(finalScore, logged ? SG.Store.account.name : '无名神农', j.rank || 0, 0, j.seedsAdded || 0, !logged);
         } catch (e) {
           SG.UI.toast('全服排行榜同步失败：' + e.message + '（已用本地记录兜底）', '#ff9b9b', 2.2);
           this._localEndless(score, SG.Store.getAccountInfo());
@@ -350,10 +360,12 @@
 
     _localEndless(score, acct) {
       if (acct) {
+        const rate = SG.Store.getSeedGainRate ? SG.Store.getSeedGainRate() : 1;
         const before = SG.Store.rankOf('endless', acct.name);
-        SG.Store.submitEndless(acct.name, score);
-        const seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
-        this.showEndlessResult(score, acct.name, SG.Store.rankOf('endless', acct.name), before, seeds, false);
+        const finalScore = score + (acct.endlessBonus || 0);
+        SG.Store.submitEndless(acct.name, finalScore);
+        const seeds = SG.Store.addSeeds(Math.floor(finalScore / 1000) * rate, '无尽模式');
+        this.showEndlessResult(finalScore, acct.name, SG.Store.rankOf('endless', acct.name), before, seeds, false);
       } else {
         // 未登录：无需手动留名，直接记作「无名神农」；之后可在结算页登录把成绩归属到账号
         SG.Store.submitEndless('无名神农', score);
@@ -365,17 +377,23 @@
       SG.UI.closeAll();
       SG.UI.loginPrompt(async (name) => {
         try {
-          let seeds = 0, rank = 0;
+          let seeds = 0, rank = 0, finalScore = score;
           if (SG.Store.remote) {
-            const j = await SG.Store.remoteSubmit('endless', { score });
+            // claimGuest：服务器把这条“无名神农”同成绩记录移除，只归到当前账号
+            const j = await SG.Store.remoteSubmit('endless', { score, claimGuest: true, guestScore: score });
             seeds = j.seedsAdded || 0; rank = j.rank || 0;
+            if (j.finalScore != null) finalScore = j.finalScore;
           } else {
-            SG.Store.submitEndless(name, score);
-            seeds = SG.Store.addSeeds(Math.floor(score / 1000) * 10, '无尽模式');
+            SG.Store.removeGuestEndlessLocal(score);
+            const acct = SG.Store.getAccountInfo();
+            finalScore = score + ((acct && acct.endlessBonus) || 0);
+            const rate = SG.Store.getSeedGainRate ? SG.Store.getSeedGainRate() : 1;
+            SG.Store.submitEndless(name, finalScore);
+            seeds = SG.Store.addSeeds(Math.floor(finalScore / 1000) * rate, '无尽模式');
             rank = SG.Store.rankOf('endless', name);
           }
           this.resultShown = false;
-          this.showEndlessResult(score, name, rank, 0, seeds, false);
+          this.showEndlessResult(finalScore, name, rank, 0, seeds, false);
         } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
       });
     },
@@ -387,6 +405,7 @@
       const html = `
         <div class="result-stats">
           <div class="stat"><span>本局得分</span><b>${score}</b></div>
+          <div class="stat"><span>高考分（1000:1）</span><b>${Math.floor(score / 1000)}</b></div>
           <div class="stat"><span>我的名次</span><b>${name && rank ? '#' + rank : '—'}</b></div>
           <div class="stat"><span>水稻种子</span><b>+${seeds}</b></div>
         </div>
@@ -394,7 +413,7 @@
           <div class="mini-board-title">无尽榜 · TOP 5</div>
           ${board.map((b, i) => `<div class="mini-row ${b.name === name ? 'me' : ''}"><span class="rank r${i + 1}">${i + 1}</span><span class="nm">${e(b.name)}</span><span class="sc">${b.score}</span></div>`).join('')}
         </div>
-        <div class="result-quote">${guest ? '未登录：成绩暂记为“无名神农”。在结算页登录账号后，可把成绩归到自己名下。' : (isNewBest ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。')}</div>
+        <div class="result-quote">${guest ? '未登录：成绩暂记为“无名神农”。在结算页登录账号后，可把这一局成绩归到自己名下（同成绩的无名记录会被移除）。' : (score >= 600000 ? '高考 600 分达成——王大已经在讲台上等你了。' : (isNewBest ? '封蓝：这分数……记我账上。' : '泰阁：失败也是一种数据。'))}</div>
       `;
       const buttons = [];
       if (guest) buttons.push({ label: '登录账号 · 归属成绩', cls: 'primary', close: false, onClick: () => { this.loginToClaimEndless(score); } });
@@ -460,8 +479,8 @@
       SG.UI.loginPrompt(async (name) => {
         try {
           let seeds = 0;
-          if (SG.Store.remote) { const j = await SG.Store.remoteSubmit('challenge', { bossId, bossName, time, score: res.score || 0 }); seeds = j.seedsAdded || 0; }
-          else { SG.Store.submitChallenge(name, bossId, bossName, time); seeds = SG.Store.addSeeds(50, '挑战模式通关'); }
+          if (SG.Store.remote) { const j = await SG.Store.remoteSubmit('challenge', { bossId, bossName, time, score: res.score || 0, claimGuest: true, guestTime: time }); seeds = j.seedsAdded || 0; }
+          else { SG.Store.removeGuestChallengeLocal(bossId, time); SG.Store.submitChallenge(name, bossId, bossName, time); seeds = SG.Store.addSeeds(50, '挑战模式通关'); }
           this.resultShown = false;
           this.showChallengeResult(res, bossName, time, name, seeds, false, bossId);
         } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
@@ -526,6 +545,7 @@
       let lv = U.pick(levels);
       // 复制一份，随关数提高难度
       const clone = Object.assign({}, lv);
+      clone.startSun = SG.ENTERTAINMENT_INIT_SUN || 1000;
       clone.hpScale = (lv.hpScale || 1) * (1 + 0.06 * (stage - 1));
       clone.dmgScale = (lv.dmgScale || 1) * (1 + 0.04 * (stage - 1));
       SG.App.go('lineup', {
@@ -569,8 +589,8 @@
       SG.UI.closeAll();
       SG.UI.loginPrompt(async (name) => {
         try {
-          if (SG.Store.remote) await SG.Store.remoteSubmit('entertainment', { stages, mode: modeDef.giftMode, modeName: modeDef.name });
-          else SG.Store.submitEntertainment(name, modeDef.giftMode, modeDef.name, stages);
+          if (SG.Store.remote) await SG.Store.remoteSubmit('entertainment', { stages, mode: modeDef.giftMode, modeName: modeDef.name, claimGuest: true, guestStages: stages });
+          else { SG.Store.removeGuestEntertainmentLocal(stages, modeDef.giftMode); SG.Store.submitEntertainment(name, modeDef.giftMode, modeDef.name, stages); }
           this.resultShown = false;
           this.showEntertainmentResult(stages, modeDef, name, false);
         } catch (e) { SG.UI.toast('成绩归属失败：' + e.message, '#ff9b9b', 2); }
@@ -611,12 +631,13 @@
       if (this.resultShown) return;
       this.resultShown = true;
       const won = res.result === 'win';
-      const du = res.duel || { p1Base: 0, p2Base: 0 };
+      const du = res.duel || {};
+      const reason = du.overReason || '';
       SG.UI.modal({
         cls: 'result-modal ' + (won ? 'win' : 'lose'), ribbon: '对掏结算', icon: won ? '🌾' : '🟢',
         title: won ? 'P1 神农 获胜！' : 'P2 绿豆 获胜！',
-        subtitle: 'P1 基地 ' + Math.max(0, Math.ceil(du.p1Base)) + ' · P2 基地 ' + Math.max(0, Math.ceil(du.p2Base)),
-        html: `<div class="result-quote">${won ? '“冰红茶是信仰！”' : '“你个乐子！”'}</div>`,
+        subtitle: won ? '15 分钟到点 · 水稻方获胜' : (reason === 'breakthrough' ? '绿豆突破底线 · 绿豆方获胜' : '绿豆方获胜'),
+        html: `<div class="result-quote">${won ? '“冰红茶是信仰！”' : '“你个乐子！”'}</div><div class="settings-note">本局不再计算基地血量：时间到即水稻方胜，任何绿豆突破底线即绿豆方胜。</div>`,
         buttons: [
           { label: '再来一局', cls: 'primary', onClick: () => this.restart() },
           { label: '返回对掏菜单', cls: 'ghost', onClick: () => SG.App.go('duel') },

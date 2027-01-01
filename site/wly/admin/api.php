@@ -128,6 +128,9 @@ function admin_size(): int
 
 function fmt_size(int $b): string
 {
+    if ($b >= PHP_INT_MAX) {
+        return '不限';
+    }
     if ($b >= 1048576) {
         return round($b / 1048576, 2) . ' MB';
     }

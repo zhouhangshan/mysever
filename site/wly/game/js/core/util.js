@@ -308,10 +308,15 @@ window.SG = window.SG || {};
   SG.controlFactor = function (z) {
     if (!z) return 1;
     const c = z.zclass || z.cls || (z.def && z.def.zclass) || 'normal';
-    if (c === 'bigBoss') return 0;
-    if (c === 'miniBoss') return 0.25;
-    if (c === 'elite') return 0.5;
-    return 1;
+    const resist = z.ctrlResist == null ? 1 : z.ctrlResist;
+    if (c === 'bigBoss') {
+      // 王大可被控制（高三受控 -10%），其余大 Boss 仍免疫
+      if (z.def && z.def.special === 'boss_wangda') return resist;
+      return 0;
+    }
+    if (c === 'miniBoss') return 0.25 * resist;
+    if (c === 'elite') return 0.5 * resist;
+    return 1 * resist;
   };
 
   /* ------------------------------ 事件总线 ------------------------------ */

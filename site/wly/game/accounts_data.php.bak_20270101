@@ -1,0 +1,67 @@
+<?php
+// 自动生成：全服账号数据（包含密码哈希与水稻拥有数据），请勿直接访问本文件
+// 由 api.php 读写；可用文本编辑器备份
+return array (
+  '封蓝' => 
+  array (
+    'name' => '封蓝',
+    'passwordHash' => '5309beb059b3180afad028250b29f58e0ea32ba3c70992c878c0d77d9c3ec441',
+    'seeds' => 75,
+    'createdAt' => '2027-01-01T21:55:48+08:00',
+    'lastDaily' => '2027-01-01',
+    'cleared' => 
+    array (
+    ),
+    'tokens' => 
+    array (
+      0 => 'fc4abb462cb806af736859ca5ebdca46c9e4bb51c05c9249',
+    ),
+    'owned' => 
+    array (
+      0 => 'rice_shooter',
+      1 => 'rice_altar',
+      2 => 'rice_wall',
+      3 => 'rice_cannon',
+      4 => 'ice_tea_vine',
+      5 => 'rice_mine',
+      6 => 'mung_lobber',
+      7 => 'rice_wave',
+      8 => 'rice_spear',
+      9 => 'rice_sun',
+      10 => 'boar_rider',
+      11 => 'rice_gundam',
+      12 => 'rice_base',
+      13 => 'rice_harvest',
+      14 => 'rice_sky',
+      15 => 'rice_panda',
+      16 => 'rice_cat',
+      17 => 'rice_ergui',
+      18 => 'rice_eater',
+      19 => 'rice_charm',
+      20 => 'rende_shield',
+      21 => 'rice_big',
+      22 => 'mung_pet',
+      23 => 'rice_sniper',
+      24 => 'rice_twin',
+      25 => 'rice_frost',
+      26 => 'rice_thunder',
+      27 => 'rice_flame',
+      28 => 'rice_melee',
+      29 => 'rice_mortar',
+      30 => 'rice_gravity',
+      31 => 'rice_bank',
+      32 => 'rice_lighthouse',
+      33 => 'rice_armor',
+      34 => 'rice_spring',
+      35 => 'rice_stun',
+      36 => 'rice_poison',
+      37 => 'rice_root',
+    ),
+    'tasty' => 0,
+    'mutants' => 0,
+    'endlessBonus' => 0,
+    'gacha' => 
+    array (
+    ),
+  ),
+);

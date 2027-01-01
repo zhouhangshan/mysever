@@ -1,6 +1,6 @@
 /* =========================================================================
  * 神农大战绿豆 · 存档 / 账号 / 水稻种子 / 三类排行榜 / record.txt
- * v1.1.1 · 第2.5卷
+ * V1.2.0 · 幽灵绿豆与王大机制
  * -------------------------------------------------------------------------
  * 测试 / 离线（file://）：localStorage 本地存档与本地榜单
  * 网页（http/https，且服务器有 api.php）：全服同步
@@ -49,17 +49,19 @@
       endless: [{ name: '王打', score: 0, date: '', note: '初始最低记录' }],
       challenge,
       entertainment: [{ name: '王打', mode: 'all', modeName: '全部', stages: 0, date: '', note: '初始最低记录' }],
+      boar: [{ name: '王打', time: 86400, date: '', note: '初始最低记录' }],
     };
   }
   function ensureBoardBaseline(board) {
     if (!board || typeof board !== 'object') board = {};
-    ['endless', 'challenge', 'entertainment'].forEach(t => { if (!Array.isArray(board[t])) board[t] = []; });
+    ['endless', 'challenge', 'entertainment', 'boar'].forEach(t => { if (!Array.isArray(board[t])) board[t] = []; });
     if (!board.endless.some(e => e.name === '王打')) board.endless.push({ name: '王打', score: 0, date: '', note: '初始最低记录' });
     bossDefs().forEach(c => {
       if (!board.challenge.some(e => e.name === '王打' && e.boss === c.id)) board.challenge.push({ name: '王打', boss: c.id, bossName: c.name, time: 86400, date: '', note: '初始最低记录' });
     });
     if (!board.challenge.length) board.challenge = INIT_BOARDS().challenge;
     if (!board.entertainment.some(e => e.name === '王打')) board.entertainment.push({ name: '王打', mode: 'all', modeName: '全部', stages: 0, date: '', note: '初始最低记录' });
+    if (!board.boar.some(e => e.name === '王打')) board.boar.push({ name: '王打', time: 86400, date: '', note: '初始最低记录' });
     return board;
   }
   function legacyBossId(s) {
@@ -211,9 +213,9 @@
       p.times = (p.times || 0) + 1;
       this.saveProgress();
       let seeds = 0;
-      // 已注册玩家首次通过一个剧情关卡：+180 水稻种子（全服模式由服务器发，见 remoteStoryClear）
+      // 已注册玩家首次通过一个剧情关卡：+500 水稻种子（全服模式由服务器发，见 remoteStoryClear）
       if (first && this.account && id && /^L\d/.test(id) && !this.remote) {
-        seeds = this.addSeeds(180, '首次通关 ' + id);
+        seeds = this.addSeeds(500, '首次通关 ' + id);
       }
       return { first, seeds };
     },
@@ -322,6 +324,7 @@
         endless: Array.isArray(stored.endless) ? stored.endless : init.endless.slice(),
         challenge: Array.isArray(stored.challenge) ? stored.challenge : init.challenge.slice(),
         entertainment: Array.isArray(stored.entertainment) ? stored.entertainment : init.entertainment.slice(),
+        boar: Array.isArray(stored.boar) ? stored.boar : init.boar.slice(),
       };
       // 兼容旧版（v1 是一个数组）
       const legacy = read('sg_board_v1', null);
@@ -343,7 +346,7 @@
 
     /** 解析 canonical record.txt（也可读入手工修改的旧格式） */
     parseRecord(text) {
-      const board = { endless: [], challenge: [], entertainment: [] };
+      const board = { endless: [], challenge: [], entertainment: [], boar: [] };
       let sec = '';
       String(text || '').split(/\r?\n/).forEach(ln => {
         const t = ln.trim();
@@ -361,6 +364,8 @@
         } else if (sec === '娱乐榜') {
           if (row.length >= 5) board.entertainment.push({ name: row[0], mode: row[1], modeName: row[2], stages: parseInt(row[3], 10) || 0, date: row[4] || '', note: row[5] || '' });
           else board.entertainment.push({ name: row[0], mode: 'all', modeName: row[1] || '全部', stages: parseInt(row[2], 10) || 0, date: row[3] || '', note: '' });
+        } else if (sec === '屠猪榜') {
+          board.boar.push({ name: row[0], time: Math.max(1, parseInt(row[1], 10) || 86400), date: row[2] || '', note: row[3] || '' });
         }
       });
       return ensureBoardBaseline(board);
@@ -424,6 +429,20 @@
       this.saveBoard();
       return { ok: true, rank: this.rankOf('entertainment', name) };
     },
+    /** 屠猪榜（击败野猪王的最快用时）：同名合并取最快 */
+    submitBoar(name, timeSec) {
+      name = (name || '').trim() || '无名神农';
+      if (!this.board) this.loadBoard();
+      const list = this._normList('boar');
+      const t = Math.max(1, Math.round(timeSec));
+      const old = list.find(b => b.name === name);
+      if (old) { if (t < old.time) { old.time = t; old.date = today(); } }
+      else list.push({ name, time: t, date: today(), note: '屠猪勇士' });
+      list.sort((a, b) => a.time - b.time);
+      if (list.length > 100) this.board.boar = list.slice(0, 100);
+      this.saveBoard();
+      return { ok: true, rank: this.rankOf('boar', name) };
+    },
     /** 某个 Boss 的挑战分榜（按用时升序） */
     challengeBoard(bossId, n) {
       if (!this.board) this.loadBoard();
@@ -451,7 +470,7 @@
     top(type, n) {
       if (!this.board) this.loadBoard();
       const list = (this.board[type] || []).slice();
-      if (type === 'challenge') list.sort((a, b) => (a.time || 86400) - (b.time || 86400));
+      if (type === 'challenge' || type === 'boar') list.sort((a, b) => (a.time || 86400) - (b.time || 86400));
       return list.slice(0, n || 10);
     },
     /** 兼容：无尽最高分 */
@@ -496,17 +515,18 @@
     exportRecord() {
       if (!this.board) this.loadBoard();
       const lines = [];
-      lines.push('# 神农大战绿豆 · 全服三榜记录 record.txt（v1.1.1 · 第2.5卷）');
+      lines.push('# 神农大战绿豆 · 全服四榜记录 record.txt（v1.4.0 · 屠猪勇士 / 野猪王）');
       lines.push('# ===============================================================');
       lines.push('# 本文件是网页版全服排行榜的唯一数据源：api.php 读写本文件，所有玩家共享。');
       lines.push('# 手工修改本文件也会在刷新页面后生效（保持字段顺序即可）。');
       lines.push('# 无尽榜： 名次. 昵称 | 分数 | 日期 | 备注');
       lines.push('# 挑战榜： 名次. 昵称 | BossId | Boss名 | 用时(秒) | 日期 | 备注');
       lines.push('# 娱乐榜： 名次. 昵称 | 模式id | 模式名 | 闯关数 | 日期 | 备注');
+      lines.push('# 屠猪榜： 名次. 昵称 | 击败野猪王用时(秒) | 日期 | 备注');
       lines.push('# 同名玩家在同一榜单（挑战榜为同一 Boss）只保留最佳成绩。');
       lines.push('# ===============================================================');
       lines.push('');
-      lines.push('version=3');
+      lines.push('version=4');
       const rec = this.getRecord();
       lines.push('best_score=' + (rec.score || 0));
       lines.push('best_name=' + (rec.name || '无名神农'));
@@ -528,6 +548,10 @@
       lines.push('[娱乐榜]');
       const ents = (this.board.entertainment || []).slice().sort((a, b) => (b.stages || 0) - (a.stages || 0));
       ents.forEach((b, i) => lines.push(`${i + 1}. ${b.name} | ${b.mode || 'all'} | ${b.modeName || '全部'} | ${b.stages} | ${b.date || ''} | ${b.note || ''}`));
+      lines.push('');
+      lines.push('[屠猪榜]');
+      const boars = (this.board.boar || []).slice().sort((a, b) => (a.time || 86400) - (b.time || 86400));
+      boars.forEach((b, i) => lines.push(`${i + 1}. ${b.name} | ${b.time} | ${b.date || ''} | ${b.note || ''}`));
       lines.push('');
       return lines.join('\n');
     },
